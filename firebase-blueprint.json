@@ -1,0 +1,254 @@
+{
+  "entities": {
+    "StoreCounter": {
+      "title": "StoreCounter",
+      "description": "Sequential ID counters and workspace state per owner.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "nextPid": { "type": "integer" },
+        "nextLid": { "type": "integer" },
+        "nextSaleNo": { "type": "integer" },
+        "nextXferNo": { "type": "integer" },
+        "seededDemo": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "nextPid",
+        "nextLid",
+        "nextSaleNo",
+        "nextXferNo",
+        "seededDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Clerk": {
+      "title": "Clerk",
+      "description": "POS clerk master record with 5 or 6 digit numeric login ID.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "loginId": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 6,
+          "pattern": "^[0-9]{5,6}$"
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerId", "loginId", "name", "createdAt", "updatedAt"]
+    },
+    "Product": {
+      "title": "Product",
+      "description": "Product master record with system-generated numeric ID, unique PLU, tax-inclusive AU$ price, and tax percentage.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "productId": { "type": "integer" },
+        "plu": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "desc": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "cost": { "type": "number" },
+        "price": { "type": "number" },
+        "tax": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "productId",
+        "plu",
+        "name",
+        "desc",
+        "price",
+        "tax",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Location": {
+      "title": "Location",
+      "description": "Store/venue location master record with Task venue & cost center fields.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "locationId": { "type": "integer" },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "taskLocId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "venueName": { "type": "string", "maxLength": 80 },
+        "venueId": { "type": "string", "maxLength": 40 },
+        "costCenter": { "type": "string", "maxLength": 40 },
+        "serviceType": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "locationId",
+        "name",
+        "taskLocId",
+        "venueName",
+        "venueId",
+        "costCenter",
+        "serviceType",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "SaleTransaction": {
+      "title": "SaleTransaction",
+      "description": "Completed tax-inclusive POS sale transaction with optional EMA member.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiptNo": { "type": "integer" },
+        "time": { "type": "integer" },
+        "lines": { "type": "array" },
+        "units": { "type": "integer" },
+        "total": { "type": "number" },
+        "tax": { "type": "number" },
+        "loc": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "locId": { "type": "integer" },
+        "clerk": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "member": { "type": "string", "maxLength": 60 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "receiptNo",
+        "time",
+        "lines",
+        "units",
+        "total",
+        "tax",
+        "loc",
+        "locId",
+        "clerk",
+        "member",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "StockTransfer": {
+      "title": "StockTransfer",
+      "description": "Stock transfer between two distinct locations.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ref": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^ST-[0-9]+$"
+        },
+        "time": { "type": "integer" },
+        "from": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "fromId": { "type": "integer" },
+        "to": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toId": { "type": "integer" },
+        "lines": { "type": "array" },
+        "units": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "ref",
+        "time",
+        "from",
+        "fromId",
+        "to",
+        "toId",
+        "lines",
+        "units",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/storeCounters/{userId}": {
+      "schema": { "$ref": "#/entities/StoreCounter" },
+      "description": "Sequential ID counters per authenticated store owner."
+    },
+    "/clerks/{clerkDocId}": {
+      "schema": { "$ref": "#/entities/Clerk" },
+      "description": "Clerks master records."
+    },
+    "/products/{productDocId}": {
+      "schema": { "$ref": "#/entities/Product" },
+      "description": "Products master records."
+    },
+    "/locations/{locationDocId}": {
+      "schema": { "$ref": "#/entities/Location" },
+      "description": "Locations master records."
+    },
+    "/sales/{saleDocId}": {
+      "schema": { "$ref": "#/entities/SaleTransaction" },
+      "description": "POS sale receipts."
+    },
+    "/transfers/{transferDocId}": {
+      "schema": { "$ref": "#/entities/StockTransfer" },
+      "description": "Inter-location stock transfers."
+    }
+  }
+}

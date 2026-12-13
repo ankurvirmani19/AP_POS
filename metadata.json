@@ -1,0 +1,8 @@
+{
+  "name": "CounterLedger",
+  "description": "Point of Sale, real-time inventory stock control, and sales ledger manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

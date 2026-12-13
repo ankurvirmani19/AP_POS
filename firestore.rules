@@ -1,0 +1,311 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(ownerId) {
+      return isSignedIn() && request.auth.uid == ownerId;
+    }
+
+    // --- Validation Blueprints ---
+    function isValidStoreCounter(data) {
+      return data.keys().hasAll([
+          'ownerId', 'nextPid', 'nextLid', 'nextSaleNo', 'nextXferNo', 'seededDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'nextPid', 'nextLid', 'nextSaleNo', 'nextXferNo', 'seededDemo', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.nextPid is int && data.nextPid >= 1 && data.nextPid <= 10000000
+        && data.nextLid is int && data.nextLid >= 1 && data.nextLid <= 10000000
+        && data.nextSaleNo is int && data.nextSaleNo >= 1 && data.nextSaleNo <= 100000000
+        && data.nextXferNo is int && data.nextXferNo >= 1 && data.nextXferNo <= 100000000
+        && data.seededDemo is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidClerk(data) {
+      return data.keys().hasAll(['ownerId', 'loginId', 'name', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'loginId', 'name', 'createdAt', 'updatedAt'])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.loginId is string && data.loginId.size() >= 5 && data.loginId.size() <= 6
+        && data.loginId.matches('^[0-9]{5,6}$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProduct(data) {
+      return data.keys().hasAll([
+          'ownerId', 'productId', 'plu', 'name', 'desc', 'cost', 'price', 'tax', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'productId', 'plu', 'name', 'desc', 'cost', 'price', 'tax', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.productId is int && data.productId >= 1 && data.productId <= 10000000
+        && data.plu is string && data.plu.size() >= 1 && data.plu.size() <= 40
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 100
+        && data.desc is string && data.desc.size() <= 240
+        && (data.cost == null || (data.cost is number && data.cost >= 0 && data.cost <= 1000000))
+        && data.price is number && data.price >= 0 && data.price <= 1000000
+        && data.tax is number && data.tax >= 0 && data.tax <= 100
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidLocation(data) {
+      return data.keys().hasAll([
+          'ownerId', 'locationId', 'name', 'taskLocId', 'venueName', 'venueId',
+          'costCenter', 'serviceType', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'locationId', 'name', 'taskLocId', 'venueName', 'venueId',
+          'costCenter', 'serviceType', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.locationId is int && data.locationId >= 1 && data.locationId <= 10000000
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.taskLocId is string && data.taskLocId.size() >= 1 && data.taskLocId.size() <= 40
+        && data.venueName is string && data.venueName.size() <= 80
+        && data.venueId is string && data.venueId.size() <= 40
+        && data.costCenter is string && data.costCenter.size() <= 40
+        && data.serviceType is string && data.serviceType.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSaleLine(item) {
+      return item is map
+        && item.keys().hasAll(['productId', 'name', 'plu', 'price', 'taxRate', 'qty'])
+        && item.keys().hasOnly(['productId', 'name', 'plu', 'price', 'taxRate', 'qty'])
+        && item.productId is int && item.productId >= 1
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 100
+        && item.plu is string && item.plu.size() <= 40
+        && item.price is number && item.price >= 0
+        && item.taxRate is number && item.taxRate >= 0 && item.taxRate <= 1
+        && item.qty is int && item.qty >= 1 && item.qty <= 100000;
+    }
+
+    function isValidSale(data) {
+      return data.keys().hasAll([
+          'ownerId', 'receiptNo', 'time', 'lines', 'units', 'total', 'tax',
+          'loc', 'locId', 'clerk', 'member', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'receiptNo', 'time', 'lines', 'units', 'total', 'tax',
+          'loc', 'locId', 'clerk', 'member', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.receiptNo is int && data.receiptNo >= 1 && data.receiptNo <= 100000000
+        && data.time is int && data.time >= 0
+        && data.lines is list && data.lines.size() >= 1 && data.lines.size() <= 50
+        && isValidSaleLine(data.lines[0])
+        && data.units is int && data.units >= 1 && data.units <= 1000000
+        && data.total is number && data.total >= 0
+        && data.tax is number && data.tax >= 0
+        && data.loc is string && data.loc.size() >= 1 && data.loc.size() <= 80
+        && data.locId is int && data.locId >= 1
+        && data.clerk is string && data.clerk.size() >= 1 && data.clerk.size() <= 100
+        && data.member is string && data.member.size() <= 60
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransferLine(item) {
+      return item is map
+        && item.keys().hasAll(['productId', 'name', 'plu', 'qty'])
+        && item.keys().hasOnly(['productId', 'name', 'plu', 'qty'])
+        && item.productId is int && item.productId >= 1
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 100
+        && item.plu is string && item.plu.size() <= 40
+        && item.qty is int && item.qty >= 1 && item.qty <= 100000;
+    }
+
+    function isValidTransfer(data) {
+      return data.keys().hasAll([
+          'ownerId', 'ref', 'time', 'from', 'fromId', 'to', 'toId',
+          'lines', 'units', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'ref', 'time', 'from', 'fromId', 'to', 'toId',
+          'lines', 'units', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.ownerId)
+        && data.ownerId == request.auth.uid
+        && data.ref is string && data.ref.size() >= 4 && data.ref.size() <= 24 && data.ref.matches('^ST-[0-9]+$')
+        && data.time is int && data.time >= 0
+        && data.from is string && data.from.size() >= 1 && data.from.size() <= 80
+        && data.fromId is int && data.fromId >= 1
+        && data.to is string && data.to.size() >= 1 && data.to.size() <= 80
+        && data.toId is int && data.toId >= 1
+        && data.fromId != data.toId
+        && data.from != data.to
+        && data.lines is list && data.lines.size() >= 1 && data.lines.size() <= 50
+        && isValidTransferLine(data.lines[0])
+        && data.units is int && data.units >= 1 && data.units <= 1000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Match Blocks ---
+
+    function hasValidStoreCounterKeys(data) {
+      return data.keys().hasAll([
+          'ownerId', 'nextPid', 'nextLid', 'nextSaleNo', 'nextXferNo', 'seededDemo', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'nextPid', 'nextLid', 'nextSaleNo', 'nextXferNo', 'seededDemo', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    match /storeCounters/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidStoreCounter(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && userId == request.auth.uid
+        && isValidStoreCounter(incoming())
+        && incoming().ownerId == request.auth.uid
+        && (
+          !('createdAt' in existing())
+          || !(existing().createdAt is timestamp)
+          || incoming().createdAt == existing().createdAt
+        )
+        && incoming().updatedAt == request.time
+        && (
+          !hasValidStoreCounterKeys(existing())
+          || incoming().diff(existing()).affectedKeys().hasOnly([
+            'nextPid', 'nextLid', 'nextSaleNo', 'nextXferNo', 'seededDemo', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+    }
+
+    match /clerks/{clerkDocId} {
+      allow get: if isValidId(clerkDocId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(clerkDocId)
+        && isValidClerk(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(clerkDocId)
+        && existing().ownerId == request.auth.uid
+        && isValidClerk(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['loginId', 'name', 'updatedAt']);
+      allow delete: if isVerified()
+        && isValidId(clerkDocId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /products/{productDocId} {
+      allow get: if isValidId(productDocId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(productDocId)
+        && isValidProduct(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(productDocId)
+        && existing().ownerId == request.auth.uid
+        && isValidProduct(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'plu', 'name', 'desc', 'cost', 'price', 'tax', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(productDocId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /locations/{locationDocId} {
+      allow get: if isValidId(locationDocId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(locationDocId)
+        && isValidLocation(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(locationDocId)
+        && existing().ownerId == request.auth.uid
+        && isValidLocation(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'taskLocId', 'venueName', 'venueId', 'costCenter', 'serviceType', 'updatedAt'
+        ]);
+      allow delete: if isVerified()
+        && isValidId(locationDocId)
+        && existing().ownerId == request.auth.uid;
+    }
+
+    match /sales/{saleDocId} {
+      allow get: if isValidId(saleDocId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(saleDocId)
+        && isValidSale(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+
+    match /transfers/{transferDocId} {
+      allow get: if isValidId(transferDocId) && isOwner(existing().ownerId);
+      allow list: if isSignedIn() && resource.data.ownerId == request.auth.uid;
+      allow create: if isVerified()
+        && isValidId(transferDocId)
+        && isValidTransfer(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}

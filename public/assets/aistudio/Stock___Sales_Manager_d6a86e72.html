@@ -1,0 +1,736 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Stock &amp; Sales Manager</title>
+<meta name="claude:search" content="A business app with separate screens to create, edit and delete clerks, products and locations, plus a point of sale module for sales counter transactions with receipts and for stock transfers between locations. Similar to a retail till with an admin back office.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e8edef;--panel:#fff;--ink:#14232b;--mute:#5d6e77;--line:#cfd8dc;--tile:#fff;--accent:#0e7c66;--accent-ink:#fff;--warn:#b3402a;--chip:#dff0ea;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f1a20;--panel:#18262e;--ink:#e6eef1;--mute:#93a5ad;--line:#2b3d46;--tile:#1d2d36;--accent:#2fb596;--accent-ink:#06231c;--warn:#e07a63;--chip:#183a33;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0f1a20;--panel:#18262e;--ink:#e6eef1;--mute:#93a5ad;--line:#2b3d46;--tile:#1d2d36;--accent:#2fb596;--accent-ink:#06231c;--warn:#e07a63;--chip:#183a33;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:500 17px/1.35 "Barlow Semi Condensed",system-ui,sans-serif}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.top{display:flex;align-items:center;gap:16px;padding:12px 20px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.top h1{font-size:22px;margin:0;font-weight:700}
+.tabs{display:flex;gap:6px;margin-left:auto}
+.tab{border:1px solid var(--line);background:transparent;padding:8px 18px;border-radius:8px;font-weight:600}
+.tab[aria-selected="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.stat{color:var(--mute);font-size:15px}
+.wrap{display:grid;grid-template-columns:380px 1fr;gap:16px;padding:16px 20px;max-width:1280px;margin:0 auto}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.search{width:100%;padding:12px 14px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit;margin-bottom:12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.tile{background:var(--tile);border:1px solid var(--line);border-radius:8px;padding:14px 12px;text-align:left;min-height:92px;display:flex;flex-direction:column;justify-content:space-between;position:relative}
+.tile:active{transform:scale(.97)}
+.tile .n{font-weight:600;font-size:18px;line-height:1.15}
+.tile .p{font-weight:700;font-size:20px;color:var(--accent)}
+.tile .q{position:absolute;top:8px;right:8px;background:var(--accent);color:var(--accent-ink);border-radius:20px;min-width:24px;padding:1px 7px;font-size:14px;font-weight:700;text-align:center}
+.sale{order:-1;display:flex;flex-direction:column;position:sticky;top:12px;height:calc(100vh - 360px);min-height:340px}
+.sale h2{padding:10px 16px}
+.sale h2,.hist h2{margin:0;padding:14px 16px;font-size:18px;border-bottom:1px solid var(--line)}
+.lines{flex:1;overflow:auto;padding:4px 16px}
+.empty{color:var(--mute);padding:28px 0;text-align:center}
+.line{display:grid;grid-template-columns:1fr auto;gap:2px 8px;padding:10px 0;border-bottom:1px solid var(--line)}
+.line .nm{font-weight:600}.line .sub{font-weight:700;text-align:right}
+.qty{display:flex;align-items:center;gap:6px;color:var(--mute)}
+.qty button{width:34px;height:34px;border:1px solid var(--line);background:var(--tile);border-radius:6px;font-weight:700;font-size:18px;line-height:1}
+.qty b{min-width:26px;text-align:center;color:var(--ink)}
+.totals{padding:10px 16px;border-top:1px solid var(--line)}
+.row{display:flex;justify-content:space-between;color:var(--mute)}
+.row.big{color:var(--ink);font-size:26px;font-weight:700;margin-top:2px}
+.acts{display:grid;grid-template-columns:1fr 2fr;gap:8px;margin-top:12px}
+.btn{border:1px solid var(--line);background:var(--tile);border-radius:8px;padding:15px;font-weight:700;font-size:18px}
+.btn.go{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn:disabled{opacity:.4;cursor:not-allowed}
+.hist{grid-column:1/-1}
+.sum{display:flex;gap:24px;padding:14px 16px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.sum div span{display:block;color:var(--mute);font-size:14px}.sum div b{font-size:24px}
+.tx{padding:12px 16px;border-bottom:1px solid var(--line);display:grid;grid-template-columns:auto 1fr auto;gap:4px 14px;align-items:baseline}
+.tx .id{font-weight:700}.tx .time{color:var(--mute);font-size:14px}
+.tx .items{grid-column:2;color:var(--mute)}
+.tx .tot{font-weight:700;font-size:19px;grid-row:1/3;grid-column:3}
+.chip{background:var(--chip);border-radius:20px;padding:2px 10px;font-size:14px;font-weight:600;margin-right:8px;color:var(--ink)}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:12px 22px;border-radius:30px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+#v-xfer{grid-template-columns:1fr 380px;align-items:start}
+.xf h2{margin:0;padding:14px 16px;font-size:18px;border-bottom:1px solid var(--line)}
+.xrow{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:14px 16px 0}
+.xrow label,.xpad label{display:block;color:var(--mute);font-size:14px}
+.xf select{width:100%;margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.xpad{padding:14px 16px 0}
+.xres{padding:0 16px 8px;display:grid;gap:6px;max-height:220px;overflow:auto}
+.pick{display:flex;justify-content:space-between;align-items:center;border:1px solid var(--line);background:var(--tile);border-radius:8px;padding:10px 12px;text-align:left}
+.pick b{color:var(--accent)}
+.xl{display:grid;grid-template-columns:1fr auto auto;gap:10px;align-items:center;padding:10px 16px;border-top:1px solid var(--line)}
+.xl input{width:84px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--panel);color:var(--ink);font:inherit;text-align:center}
+.rm{width:34px;height:34px;border:1px solid var(--line);background:var(--tile);border-radius:6px;font-weight:700;font-size:18px;line-height:1}
+.xfoot{display:flex;gap:8px;align-items:center;padding:14px 16px;border-top:1px solid var(--line);flex-wrap:wrap}
+.xfoot span{flex:1;color:var(--mute);min-width:180px}
+.sub{background:var(--bg);padding:8px 20px}
+.sub .tabs{margin-left:0}
+.loc{margin-left:auto;display:flex;align-items:center;gap:6px;color:var(--mute)}
+.loc b{color:var(--ink)}
+.link{border:0;background:none;color:var(--accent);font-weight:700;text-decoration:underline;padding:6px}
+.gate{max-width:460px;margin:48px auto;padding:0 20px}
+.gate .panel{padding:22px}
+.gate h2{margin:0 0 6px;font-size:22px}
+.gate p{color:var(--mute);margin:0 0 16px}
+.gate label{display:block;color:var(--mute);font-size:14px}
+.gate select{width:100%;margin:4px 0 16px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.gate .btn{width:100%}
+.cerr{color:var(--warn);margin:-6px 0 14px;font-size:15px}
+.gate input{width:100%;margin:4px 0 14px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.rc{font:500 14px/1.4 ui-monospace,"Courier New",monospace}
+.rc-h{text-align:center;margin-bottom:8px}.rc-co{font-size:17px;display:block}
+.rc-t{text-align:center;font-weight:700;margin:6px 0;border-top:1px dashed var(--line);padding-top:8px}
+.rc-m{display:flex;justify-content:space-between;gap:8px;color:var(--mute);font-size:13px}
+.rc-lines{margin:8px 0;border-top:1px dashed var(--line)}
+.rc small{color:var(--mute);display:block}
+.rc-f{text-align:center;color:var(--mute);margin-top:12px;font-size:13px}
+.rc-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:16px}
+.hint{color:var(--mute);font-size:13px;margin:10px 0 0}
+@media print{
+ @page{size:80mm auto;margin:0}
+ body{background:#fff}
+ body>*:not(#modal){display:none!important}
+ #modal{position:static;background:none;padding:0;display:block}
+ .rcpt{width:72mm;margin:0 auto;padding:4mm 0;max-height:none;overflow:visible;background:#fff;border-radius:0}
+ .rcpt *{color:#000!important;border-color:#000!important}
+ .noprint{display:none!important}
+}
+.modal{position:fixed;inset:0;background:rgba(10,20,25,.55);display:flex;align-items:center;justify-content:center;padding:16px;z-index:20}
+.rcpt{background:var(--panel);border-radius:12px;width:min(420px,100%);max-height:90vh;overflow:auto;padding:20px}
+.rcpt h2{margin:0 0 2px;font-size:22px}
+.rcpt .row{padding:3px 0}
+.rcpt .rl{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
+.rcpt .row.big{border-top:1px solid var(--line);margin-top:8px;padding-top:8px}
+[hidden]{display:none!important}
+@media (max-width:860px){#v-xfer{grid-template-columns:1fr}.xrow{grid-template-columns:1fr}.wrap{grid-template-columns:1fr;padding:12px}.sale{order:0;position:static;height:auto;min-height:0}.lines{max-height:200px}}
+@media (prefers-reduced-motion:reduce){.tile:active{transform:none}.toast{transition:none}}
+#v-master{display:block;max-width:1000px;margin:0 auto;padding:16px 20px}
+.mp h2{margin:0;padding:14px 16px;font-size:18px;border-bottom:1px solid var(--line)}
+.mf{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;padding:14px 16px 0}
+.mf label{display:block;color:var(--mute);font-size:14px}
+.mf input{width:100%;margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+#posbar{background:#0b5d41;padding:12px 20px;display:flex;justify-content:center;gap:16px}
+.posbtn{font:inherit;font-size:24px;font-weight:700;padding:14px 48px;min-height:60px;flex:1;max-width:380px;border:0;border-radius:12px;background:#fff;color:#0b5d41;cursor:pointer}
+.posbtn[aria-selected="true"]{background:#ffd84d;color:#3b2f00;box-shadow:0 0 0 4px rgba(255,255,255,.5)}
+.mem-in{width:100%;padding:14px;font:inherit;font-size:20px;border:2px solid var(--accent);border-radius:8px;background:var(--panel);color:var(--ink)}
+.mem-acts{display:flex;gap:8px;margin-top:14px}.mem-acts .btn{flex:1}
+#boot{position:fixed;inset:0;display:grid;place-items:center;background:var(--bg);color:var(--ink);z-index:50;font-size:18px}
+#v-report{display:block;max-width:1100px;margin:0 auto;padding:16px 20px}
+.mf select{width:100%;margin-top:4px;padding:12px;border:1px solid var(--line);border-radius:8px;background:var(--panel);color:var(--ink);font:inherit}
+.mt th.n,.mt td.n{text-align:right}
+.mt{width:100%;border-collapse:collapse}.mt th,.mt td{text-align:left;padding:10px 16px;border-top:1px solid var(--line)}
+.mt th{color:var(--mute);font-size:14px;font-weight:600;border-top:0}.mt td.ac{text-align:right;white-space:nowrap}
+.tw{overflow-x:auto}.btn.sm{padding:8px 14px;font-size:16px}.btn.dg{color:var(--warn)}
+#mbar{gap:10px}#mbar .tabs{margin-left:0}
+</style>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+</head>
+<body>
+<div id="boot">Connecting to shared data…</div>
+<div id="posbar"><button class="posbtn" data-h="sales">Point of Sale</button><button class="posbtn" data-h="stock-transfer">Stock Transfer</button></div>
+<nav class="top" id="mbar" aria-label="Modules">
+  <span class="stat">Masters</span>
+  <div class="tabs"><button class="tab" data-h="clerks">Clerks</button><button class="tab" data-h="products">Products</button><button class="tab" data-h="locations">Locations</button></div>
+  <span class="stat" style="margin-left:12px">Reports</span>
+  <div class="tabs"><button class="tab" data-h="transfer-report">Transfer report</button><button class="tab" data-h="sales-report">Sales report</button></div>
+</nav>
+<div id="dbnote" class="stat" hidden style="max-width:1100px;margin:0 auto;padding:8px 20px 0"></div>
+<main id="v-master" hidden></main>
+<main id="v-report" hidden></main>
+<header class="top">
+  <h1>Store operations</h1>
+  <span class="stat" id="today"></span>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" id="m-sales" aria-selected="true">Sales counter</button>
+    <button class="tab" role="tab" id="m-xfer" aria-selected="false">Stock transfer</button>
+    
+  </div>
+</header>
+<nav class="top sub" id="subnav" hidden>
+  <div class="tabs" role="tablist" aria-label="Sales counter views">
+    <button class="tab" role="tab" id="t-sale" aria-selected="true">New sale</button>
+    <button class="tab" role="tab" id="t-hist" aria-selected="false">Transactions</button>
+  </div>
+  <div class="loc">Selling from <b id="loc-name"></b><button class="link" id="loc-change">Change location</button></div>
+</nav>
+<main class="gate" id="v-gate" hidden>
+  <section class="panel">
+    <h2>Start sales</h2>
+    <p>Choose the location and enter who is serving. Sales can start once both are filled in. Receipts are issued for Levy Events &amp; Venues, ABN 82 674 764 688.</p>
+    <label for="g-loc">Location</label>
+    <select id="g-loc"></select>
+    <label for="g-clerk">Clerk</label>
+    <select id="g-clerk"></select>
+    <label for="g-cid">Or enter clerk login ID</label>
+    <input id="g-cid" inputmode="numeric" maxlength="6" placeholder="5 or 6 digit ID" autocomplete="off">
+    <div class="cerr" id="g-cerr" hidden></div>
+    <div class="cerr" id="g-empty" hidden>Add at least one location and one clerk in the masters first.</div>
+    <button class="btn go" id="g-go" disabled>Start sales</button>
+  </section>
+</main>
+
+<main class="wrap" id="v-sale">
+  <section>
+    <input class="search" id="q" type="search" placeholder="Search products" aria-label="Search products">
+    <div class="grid" id="grid"></div>
+  </section>
+  <aside class="panel sale" aria-label="Current sale">
+    <h2>Current sale</h2>
+    <div class="lines" id="lines"></div>
+    <div class="totals">
+      <div class="row"><span>Items</span><span id="cnt">0</span></div>
+      <div class="row"><span>Amount excluding tax</span><span id="sub">$0.00</span></div>
+      <div class="row"><span>Tax included in total</span><span id="tax">$0.00</span></div>
+      <div class="row big"><span>Total</span><span id="tot">$0.00</span></div>
+      <div class="acts">
+        <button class="btn" id="clear">Clear</button>
+        <button class="btn go" id="done" disabled>Complete sale</button>
+      </div>
+    </div>
+  </aside>
+</main>
+
+<main class="wrap" id="v-hist" hidden>
+  <section class="panel hist">
+    <h2>Today’s transactions</h2>
+    <div class="sum">
+      <div><span>Transactions</span><b id="s-n">0</b></div>
+      <div><span>Products sold</span><b id="s-u">0</b></div>
+      <div><span>Sales value</span><b id="s-v">$0.00</b></div>
+      <div><span>Tax included</span><b id="s-t">$0.00</b></div>
+    </div>
+    <div id="txs"></div>
+  </section>
+</main>
+<main class="wrap" id="v-xfer" hidden>
+  <section class="panel xf">
+    <h2>New stock transfer</h2>
+    <div class="xrow">
+      <label>Source location<select id="x-from"></select></label>
+      <label>Destination location<select id="x-to"></select></label>
+    </div>
+    <div class="xpad"><input class="search" id="x-q" type="search" placeholder="Search products to transfer" aria-label="Search products to transfer"></div>
+    <div class="xres" id="x-res"></div>
+    <div id="x-lines"></div>
+    <div class="xfoot"><span id="x-sum"></span><button class="btn" id="x-clear">Clear</button><button class="btn go" id="x-submit" disabled>Submit transfer</button></div>
+  </section>
+  <section class="panel xf">
+    <h2>Recent transfers</h2>
+    <div id="x-hist"></div>
+  </section>
+</main>
+<div class="modal" id="modal" hidden><div class="rcpt" id="rcpt" role="dialog" aria-modal="true" aria-label="Sale receipt"></div></div>
+<div class="modal" id="mdlg" hidden><div class="rcpt" role="dialog" aria-modal="true" aria-label="EMA member">
+  <h3 style="margin:0 0 4px;font-size:20px">EMA member</h3>
+  <p style="margin:0 0 12px;color:var(--mute)">Scan the member card, or type a member number or name. This is optional.</p>
+  <input id="mem-in" class="mem-in" type="text" autocomplete="off" maxlength="60" placeholder="Scan or type EMA member" aria-label="EMA member number or name">
+  <div class="mem-acts"><button class="btn" id="mem-x">Cancel</button><button class="btn" id="mem-skip">Skip</button><button class="btn go" id="mem-ok">Complete sale</button></div>
+</div></div>
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+// Sample catalogue. In the full system this list comes from the product module.
+const PRODUCTS=[];
+// Tax rate per product comes from the product master (selling prices include tax). Standard rate is 10%.
+PRODUCTS.forEach(p=>{if(p.tax==null)p.tax=0.10});
+let DBX=null,DBREADY=false,RO=false,busy=false;
+const CID=Math.random().toString(36).slice(2)+Date.now().toString(36);
+const KEY="pos-transactions-v1";
+const money=n=>"$"+n.toFixed(2);
+const taxT=t=>t.tax!=null?t.tax:Math.round(t.total/11*100)/100;
+const $=id=>document.getElementById(id);
+let cart={}, txs=[];
+try{txs=JSON.parse(localStorage.getItem(KEY)||"[]")}catch(e){txs=[]}
+const save=()=>{if(DBX)return;try{localStorage.setItem(KEY,JSON.stringify(txs))}catch(e){}};
+const toast=m=>{const t=$("toast");t.textContent=m;t.classList.add("on");setTimeout(()=>t.classList.remove("on"),2200)};
+const esc=s=>String(s==null?"":s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function renderGrid(){
+  const f=$("q").value.trim().toLowerCase();
+  $("grid").innerHTML=PRODUCTS.filter(p=>p.name.toLowerCase().includes(f)).map(p=>
+   `<button class="tile" data-id="${p.id}">${cart[p.id]?`<span class="q">${cart[p.id]}</span>`:""}<span class="n">${esc(p.name)}</span><span class="p">${money(p.price)}</span></button>`).join("")
+   ||'<p class="empty">No products match that search.</p>';
+}
+function renderCart(){
+  const ids=Object.keys(cart);
+  let units=0,total=0,tax=0;
+  $("lines").innerHTML=ids.length?ids.map(id=>{
+    const p=PRODUCTS.find(x=>x.id==id),q=cart[id];units+=q;total+=q*p.price;tax+=q*p.price*p.tax/(1+p.tax);
+    return `<div class="line"><span class="nm">${esc(p.name)}</span><span class="sub">${money(q*p.price)}</span>
+    <span class="qty"><button data-a="-" data-id="${id}" aria-label="Remove one">−</button><b>${q}</b><button data-a="+" data-id="${id}" aria-label="Add one">+</button> × ${money(p.price)}</span></div>`}).join("")
+   :'<p class="empty">Tap a product to add it to this sale.</p>';
+  tax=Math.round(tax*100)/100;$("sub").textContent=money(total-tax);$("tax").textContent=money(tax);$("cnt").textContent=units;$("tot").textContent=money(total);$("done").disabled=!ids.length;
+  renderGrid();
+}
+function renderHist(){
+  const u=txs.reduce((a,t)=>a+t.units,0),v=txs.reduce((a,t)=>a+t.total,0);
+  $("s-n").textContent=txs.length;$("s-u").textContent=u;$("s-v").textContent=money(v);$("s-t").textContent=money(txs.reduce((a,t)=>a+taxT(t),0));
+  $("today").textContent=txs.length+" sales · "+money(v);
+  $("txs").innerHTML=txs.length?[...txs].reverse().map(t=>
+   `<div class="tx"><span class="id">#${esc(t.id)}</span><span class="time">${new Date(t.time).toLocaleTimeString([], {hour:"2-digit",minute:"2-digit"})} · ${+t.units||0} item${t.units>1?"s":""}${t.loc?" · "+esc(t.loc):""}${t.member?" · EMA "+esc(t.member):""}</span>
+   <span class="items">${t.lines.map(l=>`<span class="chip">${+l.qty||0} × ${esc(l.name)}</span>`).join("")}<button class="link" data-rc="${esc(t.id)}">View receipt</button></span><span class="tot">${money(t.total)}<small style="display:block;font-size:13px;font-weight:500;color:var(--mute)">incl. tax ${money(taxT(t))}</small></span></div>`).join("")
+   :'<p class="empty">No transactions yet. Completed sales appear here.</p>';
+}
+$("grid").addEventListener("click",e=>{const b=e.target.closest(".tile");if(!b)return;cart[b.dataset.id]=(cart[b.dataset.id]||0)+1;renderCart()});
+$("lines").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;const id=b.dataset.id;
+  cart[id]+=b.dataset.a==="+"?1:-1;if(cart[id]<=0)delete cart[id];renderCart()});
+$("q").addEventListener("input",renderGrid);
+$("clear").onclick=()=>{cart={};renderCart()};
+async function completeSale(member){
+  if(busy||!guardW())return;
+  const lines=Object.keys(cart).map(id=>{const p=PRODUCTS.find(x=>x.id==id);return{id:p.id,name:p.name,plu:p.plu,price:p.price,taxRate:p.tax,qty:cart[id]}});
+  const units=lines.reduce((a,l)=>a+l.qty,0),total=lines.reduce((a,l)=>a+l.qty*l.price,0);
+  const tax=Math.round(lines.reduce((a,l)=>a+l.qty*l.price*l.taxRate/(1+l.taxRate),0)*100)/100;
+  busy=true;let id;
+  try{id=await nextNo("sale",Math.max(1001,...txs.map(x=>(+x.id||0)+1)))}catch(e){busy=false;toast("Couldn’t get a receipt number. Please try again.");return}
+  const t={id,time:Date.now(),lines,units,total,tax,loc,locId:lidByName(loc),clerk,member:member||""};
+  if(DBX&&!(await dbPut("sales",String(id),t))){busy=false;return}
+  if(!txs.some(x=>x.id===id))txs.push(t);
+  save();busy=false;cart={};
+  renderCart();renderHist();receipt(t);
+}
+// Ask for the (optional) EMA member before closing the sale. A scanner types the code and presses Enter.
+function askMember(){return new Promise(res=>{
+  const d=$("mdlg"),i=$("mem-in");i.value="";d.hidden=false;setTimeout(()=>i.focus(),30);
+  const fin=v=>{d.hidden=true;d.onkeydown=null;$("mem-ok").onclick=$("mem-skip").onclick=$("mem-x").onclick=null;res(v)};
+  $("mem-ok").onclick=()=>fin(i.value.trim().slice(0,60));
+  $("mem-skip").onclick=()=>fin("");
+  $("mem-x").onclick=()=>fin(null);
+  d.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();fin(i.value.trim().slice(0,60))}else if(e.key==="Escape"){fin(null)}};
+})}
+$("done").onclick=async()=>{
+  if(busy||!Object.keys(cart).length||!guardW())return;
+  const m=await askMember();if(m===null)return;
+  completeSale(m);
+};
+function taxLabel(t){const r=[...new Set(t.lines.map(l=>l.taxRate))];return r.length===1?" ("+Math.round(r[0]*1000)/10+"%)":""}
+function receipt(t,isNew=true){
+  const when=new Date(t.time).toLocaleString("en-AU");
+  $("rcpt").innerHTML=`<div class="rc">
+  <div class="rc-h"><b class="rc-co">${esc(COMPANY)}</b><div>ABN ${esc(ABN)}</div><div>${esc(t.loc||"")}</div></div>
+  <div class="rc-t">Tax receipt</div>
+  <div class="rc-m"><span>Receipt #${esc(t.id)}</span><span>${when}</span></div>
+  <div class="rc-m"><span>Clerk: ${esc(t.clerk||"-")}</span><span>${+t.units||0} item${t.units>1?"s":""}</span></div>${t.member?`<div class="rc-m"><span>EMA member: ${esc(t.member)}</span><span></span></div>`:""}
+  <div class="rc-lines">${t.lines.map(l=>`<div class="rl"><span>${+l.qty||0} × ${esc(l.name)}${l.qty>1?`<small>@ ${money(l.price)} each</small>`:""}</span><span>${money(l.qty*l.price)}</span></div>`).join("")}</div>
+  <div class="row"><span>Amount excluding tax</span><span>${money(t.total-t.tax)}</span></div>
+  <div class="row"><span>Tax included${taxLabel(t)}</span><span>${money(t.tax)}</span></div>
+  <div class="row big"><span>Total</span><span>${money(t.total)}</span></div>
+  <div class="rc-f">Prices include tax. Thank you.</div></div>
+  <div class="rc-acts noprint"><button class="btn" id="pdf">Download PDF</button><button class="btn go" id="next">${isNew?"Start next sale":"Close"}</button></div>
+  <p class="hint noprint">To print on the Epson TM-m30III, open this artifact’s Export menu, choose PDF, then pick the printer in the print dialog.</p>`;
+  $("modal").hidden=false;$("next").focus();
+  $("next").onclick=()=>{$("modal").hidden=true};
+  $("pdf").onclick=()=>receiptPdf(t);
+}
+let DL=null;
+try{if(window.claude&&claude.use)claude.use("downloads").then(d=>{DL=d}).catch(()=>{})}catch(e){}
+function pdfDraw(doc,t){
+  const L=5,R=75,C=40;let y=8;
+  const tx=(s,x,o,sz,b)=>{doc.setFont("helvetica",b?"bold":"normal");doc.setFontSize(sz||9);doc.text(String(s),x,y,o||{})};
+  const rule=()=>{doc.setLineDashPattern([1,1],0);doc.line(L,y,R,y);doc.setLineDashPattern([],0);y+=4.5};
+  tx(COMPANY,C,{align:"center"},11,true);y+=5;
+  tx("ABN "+ABN,C,{align:"center"});y+=4.5;
+  tx(t.loc||"",C,{align:"center"});y+=5;
+  rule();
+  tx("Tax receipt",C,{align:"center"},10,true);y+=5;
+  tx("Receipt #"+t.id,L);tx(new Date(t.time).toLocaleString("en-AU"),R,{align:"right"});y+=4.5;
+  tx("Clerk: "+(t.clerk||"-"),L);tx(t.units+" item"+(t.units>1?"s":""),R,{align:"right"});y+=(t.member?4.5:3);if(t.member){tx("EMA member: "+t.member,L);y+=3}
+  rule();
+  t.lines.forEach(l=>{
+    doc.setFont("helvetica","normal");doc.setFontSize(9);
+    const nm=doc.splitTextToSize(l.qty+" x "+l.name,52);
+    tx(nm[0],L);tx(money(l.qty*l.price),R,{align:"right"});y+=4.2;
+    nm.slice(1).forEach(s=>{tx(s,L+3);y+=4.2});
+    if(l.qty>1){tx("@ "+money(l.price)+" each",L+3,{},8);y+=4.2}
+  });
+  y+=1;rule();
+  tx("Amount excluding tax",L);tx(money(t.total-t.tax),R,{align:"right"});y+=4.5;
+  tx("Tax included"+taxLabel(t),L);tx(money(t.tax),R,{align:"right"});y+=6;
+  tx("Total",L,{},12,true);tx(money(t.total),R,{align:"right"},12,true);y+=8;
+  tx("Prices include tax. Thank you.",C,{align:"center"},8);y+=4;
+  return y;
+}
+function receiptPdf(t){
+  const J=window.jspdf;
+  if(!J){toast("The PDF tool did not load. Check the connection and reload.");return}
+  if(!DL){toast("Saving files isn’t available in this view. Use Export, then PDF, to print.");return}
+  const H=pdfDraw(new J.jsPDF({unit:"mm",format:[80,500]}),t)+4;
+  const doc=new J.jsPDF({unit:"mm",format:[80,H]});pdfDraw(doc,t);
+  DL.save({filename:"receipt-"+t.id+".pdf",data:doc.output("arraybuffer")}).catch(e=>{if(!e||e.code!=="declined")toast("Could not save the PDF.")});
+}
+const COMPANY="Levy Events & Venues",ABN="82 674 764 688";
+let mod="sales",sub="sale",loc=null,clerk="";
+let view="clerks";
+function show(){
+  const pos=view==="pos",sales=mod==="sales",gated=sales&&!loc,cur=pos?(sales?"sales":"stock-transfer"):view;
+  const rep=view==="transfer-report"||view==="sales-report";document.querySelector("header.top").hidden=!pos;$("v-master").hidden=pos||rep;$("v-report").hidden=!rep;
+  document.querySelectorAll("#mbar [data-h],#posbar [data-h]").forEach(b=>b.setAttribute("aria-selected",b.dataset.h===cur));
+  $("subnav").hidden=!pos||!sales||gated;$("v-gate").hidden=!(pos&&gated);
+  $("v-sale").hidden=!(pos&&sales&&!gated&&sub==="sale");$("v-hist").hidden=!(pos&&sales&&!gated&&sub==="hist");
+  $("v-xfer").hidden=!(pos&&mod==="xfer");
+  $("m-sales").setAttribute("aria-selected",sales);$("m-xfer").setAttribute("aria-selected",!sales);
+  $("t-sale").setAttribute("aria-selected",sub==="sale");$("t-hist").setAttribute("aria-selected",sub==="hist");
+  $("loc-name").textContent=loc?loc+" · Clerk: "+clerk:"";
+  fitSale();
+}
+$("m-sales").onclick=()=>{mod="sales";show()};$("m-xfer").onclick=()=>{mod="xfer";show()};
+$("t-sale").onclick=()=>{sub="sale";show()};$("t-hist").onclick=()=>{sub="hist";show()};
+
+// ---- Stock transfer ----
+// Sample locations. In the full system these come from the location list.
+const LOCS=[];
+const XKEY="pos-transfers-v1";
+let xl={},xs=[];
+try{xs=JSON.parse(localStorage.getItem(XKEY)||"[]")}catch(e){xs=[]}
+
+function xSearch(){
+  const q=$("x-q").value.trim().toLowerCase();
+  $("x-res").innerHTML=q?(PRODUCTS.filter(p=>p.name.toLowerCase().includes(q)).slice(0,8).map(p=>`<button class="pick" data-id="${p.id}"><span>${esc(p.name)}</span><b>Add</b></button>`).join("")||'<p class="empty" style="padding:8px 0">No products match that search.</p>'):'<p class="empty" style="padding:8px 0">Type a product name to find it.</p>';
+}
+function xLines(){
+  $("x-lines").innerHTML=Object.keys(xl).map(id=>{const p=PRODUCTS.find(x=>x.id==id);if(!p)return"";
+   return `<div class="xl"><span>${esc(p.name)}</span><input type="number" min="1" step="1" inputmode="numeric" value="${xl[id]}" data-id="${id}" aria-label="Quantity of ${esc(p.name)}"><button class="rm" data-rm="${id}" aria-label="Remove ${esc(p.name)}">×</button></div>`}).join("");
+}
+function xSum(){
+  const ids=Object.keys(xl),u=ids.reduce((a,i)=>a+(xl[i]||0),0),same=$("x-from").value===$("x-to").value,bad=ids.some(i=>!(xl[i]>0));
+  $("x-sum").textContent=same?"Source and destination must be different.":!ids.length?"No products added yet.":bad?"Enter a quantity for every product.":ids.length+" product"+(ids.length>1?"s":"")+", "+u+" units to transfer";
+  $("x-submit").disabled=same||!ids.length||bad;
+}
+function xHist(){
+  $("x-hist").innerHTML=xs.length?[...xs].reverse().map(t=>`<div class="tx"><span class="id">${esc(t.ref)}</span><span class="time">${new Date(t.time).toLocaleString([], {day:"numeric",month:"short",hour:"2-digit",minute:"2-digit"})} · ${+t.units||0} unit${t.units>1?"s":""}<br>${esc(t.from)} to ${esc(t.to)}</span><span class="items">${t.lines.map(l=>`<span class="chip">${+l.qty||0} × ${esc(l.name)}</span>`).join("")}</span></div>`).join(""):'<p class="empty">No transfers yet. Submitted transfers appear here.</p>';
+}
+$("x-q").addEventListener("input",xSearch);
+$("x-from").onchange=$("x-to").onchange=xSum;
+$("x-res").addEventListener("click",e=>{const b=e.target.closest(".pick");if(!b)return;xl[b.dataset.id]=(xl[b.dataset.id]||0)+1;xLines();xSum()});
+$("x-lines").addEventListener("input",e=>{if(!e.target.dataset.id)return;const v=Math.floor(+e.target.value);xl[e.target.dataset.id]=v>0?v:0;xSum()});
+$("x-lines").addEventListener("click",e=>{const b=e.target.closest(".rm");if(!b)return;delete xl[b.dataset.rm];xLines();xSum()});
+$("x-clear").onclick=()=>{xl={};xLines();xSum()};
+$("x-submit").onclick=async()=>{
+  if(busy||!guardW())return;
+  const lines=Object.keys(xl).map(id=>({id:+id,name:PRODUCTS.find(p=>p.id==id).name,plu:PRODUCTS.find(p=>p.id==id).plu,qty:xl[id]}));
+  const units=lines.reduce((a,l)=>a+l.qty,0),from=$("x-from").value,to=$("x-to").value;
+  busy=true;let ref;
+  try{const n=await nextNo("xfer",Math.max(1,...xs.map(x=>(+String(x.ref).replace(/\D/g,"")||0)+1)));ref="ST-"+String(n).padStart(4,"0")}catch(e){busy=false;toast("Couldn’t get a transfer number. Please try again.");return}
+  const tr={ref,time:Date.now(),from,fromId:lidByName(from),to,toId:lidByName(to),lines,units};
+  if(DBX&&!(await dbPut("transfers",ref,tr))){busy=false;return}
+  if(!xs.some(x=>x.ref===ref))xs.push(tr);
+  if(!DBX)try{localStorage.setItem(XKEY,JSON.stringify(xs))}catch(e){}
+  busy=false;
+  xl={};xLines();xSum();xHist();toast("Transfer "+ref+" submitted: "+units+" unit"+(units>1?"s":"")+" from "+from+" to "+to);
+};
+xSearch();xLines();xSum();xHist();
+
+// ---- Sales location gate ----
+let prof={};try{prof=JSON.parse(localStorage.getItem("pos-profile-v1")||"{}")}catch(e){}
+// Sample clerk master. In the full system this list comes from the clerk master records.
+const CLERKS=[];
+$("g-clerk").addEventListener("change",()=>{$("g-cid").value="";$("g-cerr").hidden=true});
+$("g-cid").addEventListener("input",()=>{
+  const v=$("g-cid").value.replace(/\D/g,"");$("g-cid").value=v;
+  const c=CLERKS.find(x=>x.id===v);
+  $("g-clerk").value=c?c.id:"";
+  const miss=v.length>=5&&!c&&!CLERKS.some(x=>x.id.startsWith(v));
+  $("g-cerr").hidden=!miss;if(miss)$("g-cerr").textContent="No clerk found with that login ID. Check the ID or choose from the list.";
+  gOk();
+});
+const gOk=()=>{$("g-go").disabled=!($("g-loc").value&&$("g-clerk").value.trim())};
+["g-loc","g-clerk"].forEach(i=>{$(i).addEventListener("input",gOk);$(i).addEventListener("change",gOk)});
+$("g-go").onclick=()=>{gOk();if($("g-go").disabled)return;
+  const cc=CLERKS.find(c=>c.id===$("g-clerk").value);if(!cc)return;
+  loc=$("g-loc").value;clerk=cc.name+" ("+cc.id+")";
+  try{localStorage.setItem("pos-profile-v1",JSON.stringify({clerkId:cc.id}))}catch(e){}
+  sub="sale";show()};
+$("txs").addEventListener("click",e=>{const b=e.target.closest("[data-rc]");if(!b)return;const t=txs.find(x=>x.id==b.dataset.rc);if(t)receipt(t,false)});
+gOk();
+$("loc-change").onclick=()=>{
+  if(Object.keys(cart).length){toast("Complete or clear the current sale before changing location.");return}
+  loc=null;$("g-loc").value="";gOk();show();
+};
+
+// ---- Masters (clerks, products, locations) ----
+const MK="pos-masters-v1";
+const SEEDP="Bottled water 600 ml|2.5;Cola 375 ml can|3;Orange juice 1 L|5.5;Milk 2 L|4.2;White bread loaf|4.8;Free-range eggs dozen|7.5;Cheddar cheese 250 g|6.9;Banana per kg|3.9;Apple per kg|5.5;Potato chips 150 g|4;Chocolate bar|2.8;Instant coffee 100 g|8.9;Tea bags 50 pack|5.2;Rice 1 kg|3.7;Pasta 500 g|2.6;Toothpaste|4.5";
+let MS=null;
+try{MS=JSON.parse(localStorage.getItem(MK))}catch(e){}
+if(!MS||!MS.clerks)MS={
+  products:SEEDP.split(";").map((s,i)=>({id:i+1,name:s.split("|")[0],desc:"",plu:String(1001+i),cost:null,price:+s.split("|")[1],tax:10})),
+  locations:["Main warehouse","Store front","Back store room","Branch 2"].map(n=>({name:n})),
+  clerks:[{id:"10234",name:"Aisha Rahman"},{id:"10587",name:"Daniel Cho"},{id:"20931",name:"Tom Nguyen"},{id:"204118",name:"Maria Lopez"}]};
+MS.products.forEach(p=>{if(p.plu==null)p.plu=String(1000+p.id);if(p.desc==null)p.desc="";if(p.cost===undefined)p.cost=null;if(p.tax==null)p.tax=10});
+let _n=Math.max(0,...MS.locations.map(l=>l.id||0));
+MS.locations.forEach(l=>{if(l.id==null)l.id=++_n;if(l.taskLocId==null)l.taskLocId="TL"+l.id;["venueName","venueId","costCenter","serviceType"].forEach(x=>{if(l[x]==null)l[x]=""})});
+if(!MS.nextLid)MS.nextLid=Math.max(0,...MS.locations.map(l=>l.id))+1;
+if(!MS.nextPid)MS.nextPid=Math.max(0,...MS.products.map(p=>p.id))+1;
+const MC={
+  clerks:{t:"Clerks",one:"clerk",f:[["id","Login ID (5 or 6 digits)","text"],["name","Clerk name","text"]]},
+  products:{t:"Products",one:"product",f:[["plu","Product PLU (required, unique)","text"],["name","Product name","text"],["desc","Product description","text"],["cost","Cost price (optional)","number"],["price","Selling price (required, 0 allowed)","number"],["tax","Tax % (default 10)","number"]]},
+  locations:{t:"Locations",one:"location",f:[["name","Location name","text"],["taskLocId","Task Location ID (required)","text"],["venueName","Task Venue Name","text"],["venueId","Task Venue ID","text"],["costCenter","Cost Center","text"],["serviceType","Service Type","text"]]}};
+function syncMasters(){
+  PRODUCTS.length=0;MS.products.forEach(p=>PRODUCTS.push({id:p.id,name:p.name,plu:p.plu,price:p.price,tax:p.tax/100}));
+  LOCS.length=0;MS.locations.forEach(l=>LOCS.push(l.name));
+  CLERKS.length=0;MS.clerks.forEach(c=>CLERKS.push({id:c.id,name:c.name}));
+}
+function fillSel(){
+  const o=LOCS.map(l=>`<option>${esc(l)}</option>`).join(""),f=$("x-from").value,t=$("x-to").value,g=$("g-loc").value,c=$("g-clerk").value||prof.clerkId||"";
+  $("x-from").innerHTML=o;$("x-to").innerHTML=o;
+  if(LOCS.includes(f))$("x-from").value=f;
+  if(LOCS.includes(t))$("x-to").value=t;else $("x-to").selectedIndex=LOCS.length>1?1:0;
+  $("g-loc").innerHTML='<option value="">Select a location</option>'+o;if(LOCS.includes(g))$("g-loc").value=g;
+  $("g-clerk").innerHTML='<option value="">Select a clerk</option>'+CLERKS.map(x=>`<option value="${esc(x.id)}">${esc(x.name)} (${esc(x.id)})</option>`).join("");
+  $("g-clerk").value=CLERKS.some(x=>x.id===c)?c:"";
+  $("g-empty").hidden=!!(LOCS.length&&CLERKS.length);gOk();xSum();
+}
+function refreshPOS(){
+  for(const id in cart)if(!PRODUCTS.some(p=>p.id==id))delete cart[id];
+  for(const id in xl)if(!PRODUCTS.some(p=>p.id==id))delete xl[id];
+  if(loc&&!LOCS.includes(loc)&&!Object.keys(cart).length)loc=null;
+  fillSel();renderCart();xSearch();xLines();xSum();show();
+}
+function persist(){if(DBX)dbSyncMasters();else try{localStorage.setItem(MK,JSON.stringify(MS))}catch(e){}syncMasters();refreshPOS()}
+let ed=null,pd=null;
+function renderMaster(k){
+  const c=MC[k],arr=MS[k],e=ed!==null?arr[ed]:null;
+  $("v-master").innerHTML=`<section class="panel mp" style="margin-bottom:16px"><h2>${e?"Edit":"New"} ${c.one}</h2>
+  <div class="mf">${k!=="clerks"?`<label>${k==="products"?"Product":"Location"} ID (system generated)<input readonly value="${e?e.id:MS[k==="products"?"nextPid":"nextLid"]}"></label>`:""}${c.f.map(f=>`<label>${f[1]}<input id="mf-${f[0]}" type="${f[2]}" ${f[2]==="number"?'min="0" step="0.01" inputmode="decimal"':""} value="${e&&e[f[0]]!=null?esc(String(e[f[0]])):(f[0]==="tax"?"10":"")}"></label>`).join("")}</div>
+  <div class="cerr" id="m-err" style="padding:10px 16px 0" hidden></div>
+  <div class="xfoot"><span></span>${e?'<button class="btn" id="m-cx">Cancel</button>':""}<button class="btn go" id="m-sv">${e?"Update":"Add "+c.one}</button></div></section>
+  <section class="panel mp"><h2>${c.t} (${arr.length})</h2>${arr.length?`<div class="tw"><table class="mt"><tr>${k!=="clerks"?"<th>"+(k==="products"?"Product":"Location")+" ID</th>":""}${c.f.map(f=>`<th>${f[1].split(" (")[0]}</th>`).join("")}<th></th></tr>${arr.map((r,i)=>`<tr>${k!=="clerks"?`<td>${r.id}</td>`:""}${c.f.map(f=>`<td>${esc(f[0]==="price"?money(r.price):f[0]==="cost"?(r.cost==null?"":money(r.cost)):f[0]==="tax"?r.tax+"%":String(r[f[0]]==null?"":r[f[0]]))}</td>`).join("")}<td class="ac"><button class="btn sm" data-e="${esc(r.id)}">Edit</button> <button class="btn sm dg" data-x="${esc(r.id)}">${pd===i?"Confirm delete?":"Delete"}</button></td></tr>`).join("")}</table></div>`:'<p class="empty">No records yet. Add the first one above.</p>'}</section>`;
+  $("m-sv").onclick=async()=>{
+    if(!guardW())return;
+    if(e){ed=arr.findIndex(r=>r.id===e.id);if(ed<0){toast("This record was deleted by someone else.");renderMaster(k);return}}
+    const o={};let m="";
+    c.f.forEach(f=>{const v=$("mf-"+f[0]).value.trim();o[f[0]]=f[2]==="number"?parseFloat(v):v});
+    if(k==="clerks"){
+      if(!/^\d{5,6}$/.test(o.id))m="Login ID must be 5 or 6 digits.";
+      else if(!o.name)m="Enter the clerk name.";
+      else if(arr.some((r,i)=>r.id===o.id&&i!==ed))m="That login ID is already used."}
+    else if(k==="products"){
+      if(isNaN(o.cost))o.cost=null;
+      if(isNaN(o.tax))o.tax=10;
+      if(!o.plu)m="Product PLU is required.";
+      else if(arr.some((r,i)=>String(r.plu).toLowerCase()===o.plu.toLowerCase()&&i!==ed))m="That PLU is already used by another product.";
+      else if(!o.name)m="Enter the product name.";
+      else if(isNaN(o.price)||o.price<0)m="Selling price is required (0 is allowed).";
+      else if(o.cost!==null&&o.cost<0)m="Cost price cannot be negative.";
+      else if(o.tax<0||o.tax>100)m="Tax % must be between 0 and 100."}
+    else{
+      if(!o.name)m="Enter the location name.";
+      else if(!o.taskLocId)m="Task Location ID is required.";
+      else if(arr.some((r,i)=>r.name.toLowerCase()===o.name.toLowerCase()&&i!==ed))m="That location already exists."}
+    if(m){$("m-err").textContent=m;$("m-err").hidden=false;return}
+    if(k!=="clerks"){if(e)o.id=e.id;else if(DBX){try{o.id=await nextNo(k==="products"?"pid":"lid",Math.max(0,...arr.map(x=>+x.id||0))+1)}catch(x){toast("Couldn’t get a new ID. Please try again.");return}}else o.id=MS[k==="products"?"nextPid":"nextLid"]++}
+    if(e){const j=arr.findIndex(r=>r.id===e.id);if(j<0)arr.push(o);else arr[j]=o}else arr.push(o);
+    ed=null;persist();renderMaster(k);
+  };
+  if($("m-cx"))$("m-cx").onclick=()=>{ed=null;renderMaster(k)};
+  document.querySelectorAll("[data-e]").forEach(b=>b.onclick=()=>{ed=arr.findIndex(r=>String(r.id)===b.dataset.e);if(ed<0){ed=null;return}pd=null;renderMaster(k);scrollTo(0,0)});
+  document.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{const i=arr.findIndex(r=>String(r.id)===b.dataset.x);if(i<0)return;
+    if(pd===i){if(!guardW())return;arr.splice(i,1);pd=null;ed=null;persist()}else pd=i;renderMaster(k)});
+}
+// ---- Reports ----
+/*PURE-START*/
+const cents=n=>Math.round((+n||0)*100);
+// Split a transaction's tax across its lines in whole cents so the lines always add up to the transaction tax.
+function allocTax(lines,target){
+  const raw=lines.map(l=>l.totalC*l.rate/(100+l.rate)),fl=raw.map(Math.floor),out=fl.slice();
+  let rem=(target==null?Math.round(raw.reduce((a,b)=>a+b,0)):target)-fl.reduce((a,b)=>a+b,0);
+  const ord=raw.map((r,i)=>[r-fl[i],i]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]);
+  for(let k=0;k<ord.length&&rem>0;k++,rem--)out[ord[k][1]]++;
+  return out;
+}
+function buildSales(list){
+  const rows=[];
+  list.forEach(t=>{
+    const ls=t.lines.map(l=>({l,totalC:cents(l.qty*l.price),rate:l.taxRate!=null?Math.round(l.taxRate*10000)/100:10}));
+    const tx=allocTax(ls,t.tax!=null?cents(t.tax):null);
+    ls.forEach((x,i)=>rows.push({time:t.time,ref:t.id,locId:t.locId,locStored:t.loc,member:t.member||"",pid:x.l.id,pname:x.l.name,plu:x.l.plu,qty:x.l.qty,priceC:cents(x.l.price),totalC:x.totalC,rate:x.rate,taxC:tx[i]}));
+  });
+  return rows;
+}
+function inRange(time,from,to){
+  if(from&&time<new Date(from+"T00:00:00").getTime())return false;
+  if(to){const e=new Date(to+"T00:00:00");e.setDate(e.getDate()+1);if(time>=e.getTime())return false}
+  return true;
+}
+function filterRows(rows,f){
+  return rows.filter(r=>inRange(r.time,f.from,f.to)&&(!f.pid||r.pid==f.pid)&&(!f.loc||r.locId==f.loc)&&(!f.fromLoc||r.fromId==f.fromLoc)&&(!f.toLoc||r.toId==f.toLoc))
+    .sort((a,b)=>b.time-a.time||String(b.ref).localeCompare(String(a.ref)));
+}
+function sums(rows){return rows.reduce((a,r)=>{a.qty+=r.qty;a.totalC+=r.totalC||0;a.taxC+=r.taxC||0;return a},{qty:0,totalC:0,taxC:0})}
+/*PURE-END*/
+const ldate=d=>new Date(d.getTime()-d.getTimezoneOffset()*60000).toISOString().slice(0,10);
+const RDEF=()=>({"sales-report":{from:ldate(new Date()),to:ldate(new Date()),pid:"",loc:"",page:0},"transfer-report":{from:"",to:"",pid:"",fromLoc:"",toLoc:"",page:0}});
+let RP=RDEF();const PAGE=50;
+function lidByName(n){const l=MS.locations.find(x=>x.name===n);return l?l.id:null}
+function locName(id,stored){const l=id==null?null:MS.locations.find(x=>x.id==id);return l?l.name:(stored?stored+" (removed)":"Unknown location")}
+function migrateHistory(){
+  const fixLines=ls=>ls.forEach(l=>{if(l.plu==null){const p=MS.products.find(x=>x.id==l.id);l.plu=p?p.plu:""}});
+  txs.forEach(t=>{if(t.locId==null)t.locId=lidByName(t.loc);fixLines(t.lines)});save();
+  xs.forEach(t=>{if(t.fromId==null)t.fromId=lidByName(t.from);if(t.toId==null)t.toId=lidByName(t.to);fixLines(t.lines)});
+  try{localStorage.setItem(XKEY,JSON.stringify(xs))}catch(e){}
+}
+function salesRows(){return buildSales(txs).map(r=>{const p=MS.products.find(x=>x.id==r.pid);return Object.assign(r,{locName:locName(r.locId,r.locStored),pname:p?p.name:r.pname,plu:p?p.plu:(r.plu||"")})})}
+function xferRows(){
+  const o=[];
+  xs.forEach(t=>t.lines.forEach(l=>{const p=MS.products.find(x=>x.id==l.id);
+    o.push({time:t.time,ref:t.ref,pid:l.id,pname:p?p.name:l.name,plu:p?p.plu:(l.plu||""),fromId:t.fromId,toId:t.toId,fromName:locName(t.fromId,t.from),toName:locName(t.toId,t.to),qty:l.qty})}));
+  return o;
+}
+const fdt=t=>new Date(t).toLocaleString("en-AU",{day:"numeric",month:"short",year:"numeric",hour:"2-digit",minute:"2-digit"});
+function renderReport(k){
+  const s=RP[k],isS=k==="sales-report",rows=filterRows(isS?salesRows():xferRows(),s);
+  const pages=Math.max(1,Math.ceil(rows.length/PAGE));if(s.page>=pages)s.page=pages-1;
+  const part=rows.slice(s.page*PAGE,(s.page+1)*PAGE),a=sums(rows);
+  const po='<option value="">All products</option>'+[...MS.products].sort((x,y)=>x.name.localeCompare(y.name)).map(p=>`<option value="${p.id}"${s.pid==p.id?" selected":""}>${esc(p.name)} (${esc(p.plu)})</option>`).join("");
+  const lo=(key,all)=>`<option value="">${all}</option>`+MS.locations.map(l=>`<option value="${l.id}"${s[key]==l.id?" selected":""}>${esc(l.name)}</option>`).join("");
+  const sel=(key,label,opt)=>`<label>${label}<select data-f="${key}">${opt}</select></label>`;
+  const head=isS?["Date / time","Transaction","Location","EMA member","Product","SKU (PLU)","Qty","Unit price","Total (tax incl.)","Tax %","Tax amount"]:["Date / time","Transfer ID","Product","SKU (PLU)","From","To","Qty"];
+  const numc=isS?[6,7,8,9,10]:[6];
+  const body=part.map(r=>{const c=isS?[fdt(r.time),"#"+r.ref,r.locName,r.member||"",r.pname,r.plu,r.qty,money(r.priceC/100),money(r.totalC/100),r.rate+"%",money(r.taxC/100)]:[fdt(r.time),r.ref,r.pname,r.plu,r.fromName,r.toName,r.qty];
+    return "<tr>"+c.map((v,i)=>`<td${numc.includes(i)?' class="n"':""}>${esc(String(v))}</td>`).join("")+"</tr>"}).join("");
+  $("v-report").innerHTML=`<section class="panel mp" style="margin-bottom:16px"><h2>${isS?"Sales report":"Stock transfer report"}</h2>
+  <div class="mf"><label>From date<input type="date" data-f="from" value="${s.from}"></label><label>To date<input type="date" data-f="to" value="${s.to}"></label>
+  ${sel("pid","Product",po)}${isS?sel("loc","Location",lo("loc","All locations")):sel("fromLoc","From location",lo("fromLoc","All locations"))+sel("toLoc","To location",lo("toLoc","All locations"))}</div>
+  <div class="xfoot"><span>${isS?`Total sales ${money(a.totalC/100)} · Tax ${money(a.taxC/100)} · Net ${money((a.totalC-a.taxC)/100)}`:`Total quantity transferred: ${a.qty}`}</span><button class="btn" id="r-reset">Reset filters</button><button class="btn go" id="r-xl">Download Excel</button></div></section>
+  <section class="panel mp"><h2>${rows.length} row${rows.length===1?"":"s"}</h2>${rows.length?`<div class="tw"><table class="mt"><tr>${head.map((h,i)=>`<th${numc.includes(i)?' class="n"':""}>${h}</th>`).join("")}</tr>${body}</table></div>
+  <div class="xfoot"><span>Showing ${s.page*PAGE+1}–${s.page*PAGE+part.length} of ${rows.length}</span><button class="btn sm" id="r-pv"${s.page?"":" disabled"}>Previous</button><button class="btn sm" id="r-nx"${s.page<pages-1?"":" disabled"}>Next</button></div>`:'<p class="empty">No records match these filters.</p>'}</section>`;
+  document.querySelectorAll("#v-report [data-f]").forEach(el=>el.onchange=()=>{s[el.dataset.f]=el.value;s.page=0;renderReport(k)});
+  $("r-reset").onclick=()=>{RP[k]=RDEF()[k];renderReport(k)};
+  $("r-xl").onclick=()=>exportXlsx(k);
+  if($("r-pv"))$("r-pv").onclick=()=>{s.page--;renderReport(k)};
+  if($("r-nx"))$("r-nx").onclick=()=>{s.page++;renderReport(k)};
+}
+async function exportXlsx(k){
+  if(!window.ExcelJS){toast("The Excel tool did not load. Check the connection and reload.");return}
+  if(!DL){toast("Saving files isn’t available in this view.");return}
+  const s=RP[k],isS=k==="sales-report",rows=filterRows(isS?salesRows():xferRows(),s);
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(isS?"Sales":"Stock transfers"),C2="#,##0.00",DT="yyyy-mm-dd hh:mm";
+  ws.columns=isS?[{header:"Sale date/time",width:18,style:{numFmt:DT}},{header:"Transaction no.",width:16},{header:"Location",width:24},{header:"EMA member",width:18},{header:"Product",width:30},{header:"SKU (PLU)",width:14},{header:"Quantity",width:10},{header:"Unit price",width:12,style:{numFmt:C2}},{header:"Total sale (tax incl.)",width:20,style:{numFmt:C2}},{header:"Tax rate %",width:11,style:{numFmt:"0.##"}},{header:"Tax amount",width:13,style:{numFmt:C2}},{header:"Net amount",width:13,style:{numFmt:C2}}]
+   :[{header:"Transfer date/time",width:18,style:{numFmt:DT}},{header:"Transfer ID",width:14},{header:"Product",width:30},{header:"SKU (PLU)",width:14},{header:"From location",width:24},{header:"To location",width:24},{header:"Quantity",width:10}];
+  const h=ws.getRow(1);h.font={bold:true,color:{argb:"FFFFFFFF"}};
+  h.eachCell(c=>{c.fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF1F3A5F"}};c.alignment={vertical:"middle",wrapText:true}});
+  ws.views=[{state:"frozen",ySplit:1}];
+  const lt=t=>new Date(t-new Date(t).getTimezoneOffset()*60000);
+  const add=r=>ws.addRow(isS?[lt(r.time),"#"+r.ref,r.locName,r.member||"",r.pname,String(r.plu),r.qty,r.priceC/100,r.totalC/100,r.rate,r.taxC/100,(r.totalC-r.taxC)/100]:[lt(r.time),r.ref,r.pname,String(r.plu),r.fromName,r.toName,r.qty]);
+  const tot=(label,list,fill)=>{const t=sums(list),row=ws.addRow(isS?[label,"","","","","",t.qty,"",t.totalC/100,"",t.taxC/100,(t.totalC-t.taxC)/100]:[label,"","","","","",t.qty]);
+    row.font={bold:true};row.eachCell({includeEmpty:true},c=>{c.fill={type:"pattern",pattern:"solid",fgColor:{argb:fill}}})};
+  if(isS&&!s.loc){const g={};rows.forEach(r=>(g[r.locName]=g[r.locName]||[]).push(r));
+    Object.keys(g).sort().forEach(n=>{g[n].forEach(add);tot("Subtotal – "+n,g[n],"FFE8EEF7")})}
+  else rows.forEach(add);
+  tot(isS?"Grand total":"Total",rows,"FFD0DBEE");
+  const pn=s.pid?(MS.products.find(p=>p.id==s.pid)||{}).name:"All products",ln=id=>id?locName(id):"All locations";
+  const fs=wb.addWorksheet("Filters");
+  [["Report",isS?"Sales report":"Stock transfer report"],["From date",s.from||"(any)"],["To date",s.to||"(any)"],["Product",pn],...(isS?[["Location",ln(s.loc)]]:[["From location",ln(s.fromLoc)],["To location",ln(s.toLoc)]]),["Rows",rows.length],["Generated",new Date().toLocaleString("en-AU")]].forEach(r=>fs.addRow(r));
+  fs.getColumn(1).font={bold:true};fs.columns=[{width:16},{width:34}];
+  const buf=await wb.xlsx.writeBuffer(),u=new Uint8Array(buf);
+  DL.save({filename:(isS?"sales-report-":"stock-transfer-report-")+ldate(new Date()).replace(/-/g,"")+".xlsx",data:u.buffer.slice(u.byteOffset,u.byteOffset+u.byteLength)}).catch(e=>{if(!e||e.code!=="declined")toast("Could not save the Excel file.")});
+}
+// Size the Current sale panel to the space left on screen so Complete sale is always visible.
+function fitSale(){
+  const v=$("v-sale"),s=v&&v.querySelector(".sale");if(!s||v.hidden)return;
+  if(innerWidth<=860){s.style.height="";return}
+  const top=v.getBoundingClientRect().top+scrollY+(parseFloat(getComputedStyle(v).paddingTop)||0);
+  s.style.height=Math.max(340,innerHeight-top-16)+"px";
+}
+addEventListener("resize",fitSale);
+if(window.ResizeObserver){const ro=new ResizeObserver(fitSale);["posbar","mbar","dbnote","subnav"].forEach(i=>{const el=$(i);if(el)ro.observe(el)});const h=document.querySelector("header.top");if(h)ro.observe(h)}
+function route(){
+  const h=(location.hash||"#clerks").slice(1);
+  if(h==="sales"){view="pos";mod="sales"}else if(h==="stock-transfer"){view="pos";mod="xfer"}else if(h==="sales-report"||h==="transfer-report")view=h;else view=MC[h]?h:"clerks";
+  ed=null;pd=null;if(RP[view])renderReport(view);else if(view!=="pos")renderMaster(view);show();
+}
+document.querySelectorAll("#mbar [data-h],#posbar [data-h]").forEach(b=>b.onclick=()=>{const h=b.dataset.h;if(location.hash!=="#"+h)location.hash=h;else route()});
+addEventListener("hashchange",route);
+
+// ---- Shared database ----
+const KN={clerks:{},products:{},locations:{},sales:{},transfers:{}};
+function stab(o){if(o===null||typeof o!=="object")return JSON.stringify(o);if(Array.isArray(o))return"["+o.map(stab).join(",")+"]";return"{"+Object.keys(o).filter(k=>o[k]!==undefined).sort().map(k=>JSON.stringify(k)+":"+stab(o[k])).join(",")+"}"}
+function setArr(a,l){a.length=0;l.forEach(x=>a.push(x))}
+function ingest(col,snap){
+  const docs=[],kn={};
+  snap.docs.forEach(d=>{const v=JSON.parse(JSON.stringify(d.data()));docs.push(v);kn[d.id]=stab(v)});
+  KN[col]=kn;
+  const num=(a,b)=>(+a.id||0)-(+b.id||0);
+  if(col==="clerks")setArr(MS.clerks,docs.sort((a,b)=>String(a.id).localeCompare(String(b.id))));
+  else if(col==="products")setArr(MS.products,docs.sort(num));
+  else if(col==="locations")setArr(MS.locations,docs.sort(num));
+  else if(col==="sales")setArr(txs,docs.sort(num));
+  else setArr(xs,docs.sort((a,b)=>(a.time||0)-(b.time||0)));
+}
+function guardW(){
+  if(RO){toast("You have view-only access, so changes can’t be saved. Ask the owner for Contributor access.");return false}
+  if(DBX&&!DBREADY){toast("Still connecting to the shared database. Please try again in a moment.");return false}
+  return true;
+}
+function note(msg,warn){const n=$("dbnote");n.textContent=msg;n.style.color=warn?"var(--warn)":"var(--mute)";n.hidden=!msg}
+function connNote(){note(RO?"Connected to the shared database with view-only access: you can browse and run reports, but changes won’t be saved.":"Connected to the shared database: changes sync live for everyone using this page.",RO)}
+function bootDone(){const b=$("boot");if(b)b.remove()}
+function dbFail(e){
+  const c=e&&e.code;
+  if(c==="invalid_argument"&&!RO){RO=true;connNote();toast("You don’t have permission to change shared data.")}
+  else if(c==="quota_exceeded")toast("The shared database is full. Delete old records to add new ones.");
+  else toast("Could not save to the shared database. Check your connection and try again.");
+}
+async function dbPut(col,id,obj){try{await DBX.doc(col+"/"+id).set(JSON.parse(JSON.stringify(obj)));return true}catch(e){dbFail(e);return false}}
+async function dbDel(col,id){try{await DBX.doc(col+"/"+id).delete();return true}catch(e){dbFail(e);return false}}
+// Sequential numbers that stay unique when several people work at once (short lease on a lock document).
+async function nextNo(key,base){
+  if(!DBX)return base;
+  const lock=DBX.doc("locks/"+key),ctr=DBX.doc("counters/"+key);
+  for(let i=0;i<10;i++){
+    const r=await lock.acquire({holder:CID,ttlMs:2000});
+    if(r.acquired){const sn=await ctr.get(),st=sn.exists?(+sn.data().next||0):0,n=Math.max(st,base);await ctr.set({next:n+1});return n}
+    const w=Math.max(200,Math.min(2500,(Date.parse(r.expiresAt)||Date.now()+500)-Date.now()))+Math.random()*250;
+    await new Promise(x=>setTimeout(x,w));
+  }
+  throw new Error("busy");
+}
+function dbSyncMasters(){
+  [["clerks",MS.clerks],["products",MS.products],["locations",MS.locations]].forEach(([c,arr])=>{
+    const cur={};arr.forEach(r=>cur[String(r.id)]=r);
+    Object.keys(cur).forEach(id=>{const j=stab(cur[id]);if(KN[c][id]!==j){KN[c][id]=j;dbPut(c,id,cur[id]).then(ok=>{if(!ok)delete KN[c][id]})}});
+    Object.keys(KN[c]).forEach(id=>{if(!(id in cur)){const old=KN[c][id];delete KN[c][id];dbDel(c,id).then(ok=>{if(!ok)KN[c][id]=old})}});
+  });
+}
+let pendingRefresh=false;
+function typing(){const a=document.activeElement;return !!(a&&/^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName)&&a.closest("#v-master,#v-report,#x-lines"))}
+function holdRefresh(){return typing()||(!!MC[view]&&ed!==null)}
+function applyRefresh(){pendingRefresh=false;refreshPOS();renderHist();xHist();if(RP[view])renderReport(view);else if(MC[view])renderMaster(view)}
+function softRefresh(){syncMasters();if(holdRefresh()){pendingRefresh=true;return}applyRefresh()}
+document.addEventListener("focusout",()=>setTimeout(()=>{if(pendingRefresh&&!holdRefresh())applyRefresh()},0));
+function startShared(db){
+  DBX=db;[MS.clerks,MS.products,MS.locations,txs,xs].forEach(a=>{a.length=0});
+  const cols=["clerks","products","locations","sales","transfers"],seen={},loaded={};
+  const timer=setTimeout(()=>{if(!DBREADY){bootDone();note("The shared database can’t be reached yet. What you see may be out of date, and changes are paused until it connects.",true)}},10000);
+  cols.forEach(c=>db.collection(c).onSnapshot(snap=>{
+    ingest(c,snap);seen[c]=true;if(!snap.metadata.fromCache)loaded[c]=true;
+    if(!DBREADY&&cols.every(x=>loaded[x])){DBREADY=true;clearTimeout(timer);connNote()}
+    if(cols.every(x=>seen[x]))bootDone();
+    softRefresh();
+  },err=>{DBREADY=false;clearTimeout(timer);bootDone();note("The connection to the shared database was lost. Reload the page to reconnect.",true)}));
+}
+async function initStart(){
+  let db=null;
+  try{if(window.claude&&claude.use)db=await Promise.race([claude.use("db"),new Promise(r=>setTimeout(()=>r(null),8000))])}catch(e){db=null}
+  if(db){
+    startShared(db);syncMasters();fillSel();renderCart();renderHist();route();
+    try{const u=await claude.use("user");if(u&&(await u.can("data.write"))===false){RO=true;if(DBREADY)connNote()}}catch(e){}
+  }else{
+    syncMasters();migrateHistory();fillSel();renderCart();renderHist();route();bootDone();
+    if(window.claude)note("The shared database isn’t available in this view, so your data is saved on this device only.",true);
+  }
+}
+initStart();
+</script>
+</body>
+</html>
