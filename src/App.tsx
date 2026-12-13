@@ -1,12 +1,26 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { LogOut } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { LogOut, Printer } from 'lucide-react';
 import { MastersView } from './components/MastersView';
+import { PrinterConfigModal } from './components/PrinterConfigModal';
 import { ReceiptModal } from './components/ReceiptModal';
 import { ReportsView } from './components/ReportsView';
 import { SalesCounterView } from './components/SalesCounterView';
 import { StockTransferView } from './components/StockTransferView';
-import { useFirebase } from './context/FirebaseContext';
 import { money } from './lib/format';
+import {
+  connectBluetoothPrinter,
+  connectSerialPrinter,
+  disconnectThermalPrinter,
+  getPrinterStatus,
+  loadPrinterSettings,
+  printReceiptThermal,
+  printTestThermal,
+  savePrinterSettings,
+  subscribePrinterStatus,
+  tryReconnectAuthorizedPrinter,
+  type PrinterSettings,
+  type PrinterStatus,
+} from './services/thermalPrinterService';
 import {
   completeSaleTransaction,
   createClerk,
@@ -21,9 +35,11 @@ import {
   subscribeClerks,
   subscribeLocations,
   subscribeProducts,
+  subscribeRefunds,
   subscribeSales,
   subscribeStoreCounter,
   subscribeTransfers,
+  submitRefundTransaction,
   submitStockTransfer,
   updateClerk,
   updateLocation,
@@ -32,37 +48,76 @@ import {
 import {
   ABN,
   COMPANY,
+  VALIDATION_LIMITS,
   type ActiveRoute,
   type Clerk,
   type LocationItem,
   type Product,
+  type RefundTransaction,
   type SaleTransaction,
   type StockTransfer,
   type StoreCounter,
 } from './types/pos';
 
-export default function App() {
-  const { user, authReady, authError, signInWithGoogle, signOutUser } = useFirebase();
-  const uid = user?.uid ?? null;
+const CLERK_SESSION_KEY = 'pos-clerk-session-v1';
 
+export default function App() {
   const [route, setRoute] = useState<ActiveRoute>('clerks');
   const [counter, setCounter] = useState<StoreCounter | null>(null);
   const [clerks, setClerks] = useState<Clerk[]>([]);
+  const [clerksLoaded, setClerksLoaded] = useState(false);
   const [products, setProducts] = useState<Product[]>([]);
   const [locations, setLocations] = useState<LocationItem[]>([]);
   const [sales, setSales] = useState<SaleTransaction[]>([]);
+  const [refunds, setRefunds] = useState<RefundTransaction[]>([]);
   const [transfers, setTransfers] = useState<StockTransfer[]>([]);
   const [dbReady, setDbReady] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
 
+  // Clerk Login Gate state
+  const [loggedInClerkId, setLoggedInClerkId] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(CLERK_SESSION_KEY) || null;
+    } catch {
+      return null;
+    }
+  });
+  const [gateLoginInput, setGateLoginInput] = useState('');
+  const [gateError, setGateError] = useState<string | null>(null);
+
+  // First-time setup (only when shared database has 0 clerks)
+  const [setupLoginId, setSetupLoginId] = useState('');
+  const [setupClerkName, setSetupClerkName] = useState('');
+  const [setupBusy, setSetupBusy] = useState(false);
+
   const [activeLocId, setActiveLocId] = useState<number | null>(null);
-  const [activeClerkLoginId, setActiveClerkLoginId] = useState<string | null>(null);
+  const pendingClerkRenameRef = useRef<{ docId: string; from: string; to: string } | null>(null);
 
   const [receiptState, setReceiptState] = useState<{
     sale: SaleTransaction;
     isNew: boolean;
   } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // Thermal printer state & settings (available to both Admin and Cashier)
+  const [printerStatus, setPrinterStatus] = useState<PrinterStatus>(() =>
+    getPrinterStatus()
+  );
+  const [printerSettings, setPrinterSettings] = useState<PrinterSettings>(() =>
+    loadPrinterSettings()
+  );
+  const [showPrinterConfig, setShowPrinterConfig] = useState(false);
+
+  useEffect(() => {
+    const unsub = subscribePrinterStatus(setPrinterStatus);
+    void tryReconnectAuthorizedPrinter();
+    return unsub;
+  }, []);
+
+  const handleUpdatePrinterSettings = (next: PrinterSettings) => {
+    setPrinterSettings(next);
+    savePrinterSettings(next);
+  };
 
   const showToast = (msg: string) => {
     setToastMsg(msg);
@@ -75,21 +130,10 @@ export default function App() {
   }, [toastMsg]);
 
   useEffect(() => {
-    if (!authReady || !uid) {
-      setCounter(null);
-      setClerks([]);
-      setProducts([]);
-      setLocations([]);
-      setSales([]);
-      setTransfers([]);
-      setDbReady(false);
-      return;
-    }
-
     let cancelled = false;
     setSyncError(null);
 
-    ensureStoreCounter(uid)
+    ensureStoreCounter()
       .then((c) => {
         if (!cancelled) {
           setCounter(c);
@@ -103,7 +147,6 @@ export default function App() {
       });
 
     const unsubCounter = subscribeStoreCounter(
-      uid,
       (c) => {
         if (!cancelled) {
           setCounter(c);
@@ -115,16 +158,21 @@ export default function App() {
       }
     );
     const unsubClerks = subscribeClerks(
-      uid,
       (list) => {
-        if (!cancelled) setClerks(list);
+        if (!cancelled) {
+          setClerks(list);
+          setClerksLoaded(true);
+          setDbReady(true);
+        }
       },
       (msg) => {
-        if (!cancelled) setSyncError(msg);
+        if (!cancelled) {
+          setSyncError(msg);
+          setClerksLoaded(true);
+        }
       }
     );
     const unsubProducts = subscribeProducts(
-      uid,
       (list) => {
         if (!cancelled) setProducts(list);
       },
@@ -133,7 +181,6 @@ export default function App() {
       }
     );
     const unsubLocations = subscribeLocations(
-      uid,
       (list) => {
         if (!cancelled) setLocations(list);
       },
@@ -142,7 +189,6 @@ export default function App() {
       }
     );
     const unsubSales = subscribeSales(
-      uid,
       (list) => {
         if (!cancelled) setSales(list);
       },
@@ -150,8 +196,15 @@ export default function App() {
         if (!cancelled) setSyncError(msg);
       }
     );
+    const unsubRefunds = subscribeRefunds(
+      (list) => {
+        if (!cancelled) setRefunds(list);
+      },
+      (msg) => {
+        if (!cancelled) setSyncError(msg);
+      }
+    );
     const unsubTransfers = subscribeTransfers(
-      uid,
       (list) => {
         if (!cancelled) setTransfers(list);
       },
@@ -167,58 +220,259 @@ export default function App() {
       unsubProducts();
       unsubLocations();
       unsubSales();
+      unsubRefunds();
       unsubTransfers();
     };
-  }, [authReady, uid]);
+  }, []);
+
+  const loggedInClerk = useMemo(() => {
+    if (!loggedInClerkId) return null;
+    return clerks.find((c) => c.loginId === loggedInClerkId) ?? null;
+  }, [clerks, loggedInClerkId]);
+
+  const isAdmin = loggedInClerk?.role === 'Admin';
+
+  // Keep Cashiers off the Admin-only Clerks management route
+  useEffect(() => {
+    if (loggedInClerk && loggedInClerk.role !== 'Admin' && route === 'clerks') {
+      setRoute('sales');
+    }
+  }, [loggedInClerk, route]);
+
+  // Clear saved clerk session if clerk was deleted from Masters
+  useEffect(() => {
+    const rename = pendingClerkRenameRef.current;
+    if (rename && clerks.some((c) => c.loginId === rename.to)) {
+      pendingClerkRenameRef.current = null;
+      return;
+    }
+    if (rename && clerks.some((c) => c.docId === rename.docId && c.loginId === rename.from)) {
+      return;
+    }
+    if (clerksLoaded && loggedInClerkId && !loggedInClerk) {
+      setLoggedInClerkId(null);
+      setActiveLocId(null);
+      try {
+        localStorage.removeItem(CLERK_SESSION_KEY);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [clerksLoaded, clerks, loggedInClerkId, loggedInClerk]);
 
   const activeLocation = useMemo(
     () => locations.find((l) => l.locationId === activeLocId) ?? null,
     [locations, activeLocId]
   );
 
-  const activeClerk = useMemo(
-    () => clerks.find((c) => c.loginId === activeClerkLoginId) ?? null,
-    [clerks, activeClerkLoginId]
-  );
+  const salesTotalValue = useMemo(() => {
+    const gross = sales.reduce((acc, s) => acc + s.total, 0);
+    const refunded = refunds.reduce((acc, r) => acc + r.total, 0);
+    return Math.max(0, gross - refunded);
+  }, [sales, refunds]);
 
-  const salesTotalValue = useMemo(
-    () => sales.reduce((acc, s) => acc + s.total, 0),
-    [sales]
-  );
+  const handleClerkGateLogin = (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateError(null);
+    const code = gateLoginInput.trim();
+    if (!VALIDATION_LIMITS.CLERK_ID_PATTERN.test(code)) {
+      setGateError('Enter a valid 5 or 6 digit clerk login ID.');
+      return;
+    }
+    const found = clerks.find((c) => c.loginId === code);
+    if (!found) {
+      setGateError(
+        'No clerk found with that login ID. Check your ID or ask an administrator to add you in Clerks.'
+      );
+      return;
+    }
+    setLoggedInClerkId(found.loginId);
+    if (found.role !== 'Admin') {
+      setRoute('sales');
+    }
+    setGateLoginInput('');
+    try {
+      localStorage.setItem(CLERK_SESSION_KEY, found.loginId);
+    } catch {
+      // ignore storage errors
+    }
+  };
 
-  if (!authReady) {
+  const handleFirstClerkSetup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setGateError(null);
+    const id = setupLoginId.trim();
+    const name = setupClerkName.trim();
+    if (!VALIDATION_LIMITS.CLERK_ID_PATTERN.test(id)) {
+      setGateError('Login ID must be 5 or 6 digits.');
+      return;
+    }
+    if (!name) {
+      setGateError('Enter the clerk name.');
+      return;
+    }
+    setSetupBusy(true);
+    try {
+      await createClerk({ loginId: id, name, role: 'Admin' });
+      setLoggedInClerkId(id);
+      try {
+        localStorage.setItem(CLERK_SESSION_KEY, id);
+      } catch {
+        // ignore storage errors
+      }
+      setSetupLoginId('');
+      setSetupClerkName('');
+    } catch (err) {
+      setGateError(formatFirebaseError(err, 'Unable to create clerk.'));
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const handleSeedInitialWorkspace = async () => {
+    setGateError(null);
+    setSetupBusy(true);
+    try {
+      await seedSampleMasters(1, 1, {
+        seedClerks: true,
+        seedProducts: products.length === 0,
+        seedLocations: locations.length === 0,
+      });
+      setLoggedInClerkId('13885');
+      try {
+        localStorage.setItem(CLERK_SESSION_KEY, '13885');
+      } catch {
+        // ignore storage errors
+      }
+    } catch (err) {
+      setGateError(formatFirebaseError(err, 'Unable to load sample clerks.'));
+    } finally {
+      setSetupBusy(false);
+    }
+  };
+
+  const handleSwitchClerk = () => {
+    setLoggedInClerkId(null);
+    setActiveLocId(null);
+    setGateLoginInput('');
+    setGateError(null);
+    try {
+      localStorage.removeItem(CLERK_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+  };
+
+  if (!clerksLoaded) {
     return (
       <div className="fixed inset-0 grid place-items-center bg-[#e8edef] text-[#14232b] text-[18px]">
-        Connecting to shared data…
+        Connecting to shared database…
       </div>
     );
   }
 
-  if (!user || !uid) {
+  if (!loggedInClerk) {
     return (
       <div className="min-h-screen bg-[#e8edef] flex flex-col items-center justify-center p-5">
         <div className="max-w-[460px] w-full bg-white border border-[#cfd8dc] rounded-[10px] p-6 space-y-4">
           <div>
             <h1 className="text-[24px] font-bold text-[#14232b]">
-              Stock &amp; Sales Manager
+              POS Sales &amp; Stock Transfer
             </h1>
             <p className="text-[#5d6e77] text-[16px] mt-1">
               {COMPANY} · ABN {ABN}
             </p>
           </div>
-          <p className="text-[#14232b] text-[16px]">
-            Manage Clerks, Products, and Locations masters, run tax-inclusive AU$ POS
-            counter sales with 80mm PDF receipts and EMA member tracking, submit
-            inter-location stock transfers, and export Excel reports.
-          </p>
-          {authError && <p className="text-[#b3402a] text-[15px]">{authError}</p>}
-          <button
-            type="button"
-            onClick={signInWithGoogle}
-            className="w-full py-3.5 px-4 rounded-lg font-bold text-[18px] bg-[#0e7c66] text-white hover:bg-[#0b6654] transition-colors"
-          >
-            Sign in with Google
-          </button>
+
+          {syncError && (
+            <p className="text-[#b3402a] text-[15px] font-medium">{syncError}</p>
+          )}
+
+          {clerks.length > 0 ? (
+            <form onSubmit={handleClerkGateLogin} className="space-y-3">
+              <p className="text-[#14232b] text-[16px]">
+                Enter your clerk login ID to access the shared POS terminal. All sales,
+                stock transfers, and updates sync live across every connected browser.
+              </p>
+              <label className="block text-[14px] text-[#5d6e77]">
+                Clerk login ID
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="off"
+                  autoFocus
+                  placeholder="5 or 6 digit ID"
+                  value={gateLoginInput}
+                  onChange={(e) => {
+                    setGateLoginInput(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setGateError(null);
+                  }}
+                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[18px] font-mono tracking-wider focus:outline-2 focus:outline-[#0e7c66]"
+                />
+              </label>
+              {gateError && <p className="text-[#b3402a] text-[15px]">{gateError}</p>}
+              <button
+                type="submit"
+                className="w-full py-3.5 px-4 rounded-lg font-bold text-[18px] bg-[#0e7c66] text-white hover:bg-[#0b6654] transition-colors"
+              >
+                Login
+              </button>
+            </form>
+          ) : (
+            <form onSubmit={handleFirstClerkSetup} className="space-y-3">
+              <p className="text-[#14232b] text-[16px]">
+                No clerks exist in the shared database yet. Create your first Admin clerk login ID
+                below, or load sample clerks and products to get started.
+              </p>
+              <label className="block text-[14px] text-[#5d6e77]">
+                Login ID (5 or 6 digits)
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  autoComplete="off"
+                  placeholder="e.g. 13885"
+                  value={setupLoginId}
+                  onChange={(e) => {
+                    setSetupLoginId(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setGateError(null);
+                  }}
+                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] font-mono focus:outline-2 focus:outline-[#0e7c66]"
+                />
+              </label>
+              <label className="block text-[14px] text-[#5d6e77]">
+                Clerk name
+                <input
+                  type="text"
+                  maxLength={VALIDATION_LIMITS.MAX_CLERK_NAME}
+                  placeholder="e.g. Ankur"
+                  value={setupClerkName}
+                  onChange={(e) => {
+                    setSetupClerkName(e.target.value);
+                    setGateError(null);
+                  }}
+                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] focus:outline-2 focus:outline-[#0e7c66]"
+                />
+              </label>
+              {gateError && <p className="text-[#b3402a] text-[15px]">{gateError}</p>}
+              <button
+                type="submit"
+                disabled={setupBusy}
+                className="w-full py-3.5 px-4 rounded-lg font-bold text-[18px] bg-[#0e7c66] text-white hover:bg-[#0b6654] disabled:opacity-50 transition-colors"
+              >
+                {setupBusy ? 'Creating clerk...' : 'Create clerk & enter'}
+              </button>
+              <button
+                type="button"
+                disabled={setupBusy}
+                onClick={handleSeedInitialWorkspace}
+                className="w-full py-2.5 px-4 rounded-lg font-semibold text-[16px] border border-[#cfd8dc] bg-white text-[#0e7c66] hover:bg-slate-50 disabled:opacity-50 transition-colors"
+              >
+                Load sample clerks &amp; products
+              </button>
+            </form>
+          )}
         </div>
       </div>
     );
@@ -268,10 +522,10 @@ export default function App() {
         <div className="flex gap-1.5 flex-wrap">
           {(
             [
-              { id: 'clerks', label: 'Clerks' },
-              { id: 'products', label: 'Products' },
-              { id: 'locations', label: 'Locations' },
-            ] as const
+              ...(isAdmin ? [{ id: 'clerks' as const, label: 'Clerks' }] : []),
+              { id: 'products' as const, label: 'Products' },
+              { id: 'locations' as const, label: 'Locations' },
+            ]
           ).map((item) => (
             <button
               key={item.id}
@@ -313,18 +567,34 @@ export default function App() {
           ))}
         </div>
 
-        <div className="ml-auto flex items-center gap-2 text-[14px] text-[#5d6e77]">
-          <span className="hidden sm:inline truncate max-w-[180px]">
-            {user.displayName || user.email}
+        <div className="ml-auto flex items-center gap-2 text-[14px] text-[#5d6e77] flex-wrap">
+          <button
+            type="button"
+            onClick={() => setShowPrinterConfig(true)}
+            title="Configure Bluetooth thermal receipt printer"
+            className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 border rounded-lg font-semibold transition-colors ${
+              printerStatus.connected
+                ? 'border-[#0e7c66] bg-[#f0f7f5] text-[#0e7c66] hover:bg-[#e1f1ec]'
+                : 'border-[#cfd8dc] bg-white text-[#14232b] hover:bg-slate-50'
+            }`}
+          >
+            <Printer className="w-4 h-4 shrink-0" />
+            <span>
+              {printerStatus.connected ? printerStatus.name : 'Printer config'}
+            </span>
+          </button>
+          <span className="truncate max-w-[240px] font-medium text-[#14232b]">
+            {loggedInClerk.name} ({loggedInClerk.loginId} · {loggedInClerk.role})
           </span>
           <button
             type="button"
-            onClick={signOutUser}
-            aria-label="Sign out"
-            title="Sign out"
-            className="p-2 border border-[#cfd8dc] rounded-lg hover:bg-slate-50 text-[#14232b]"
+            onClick={handleSwitchClerk}
+            aria-label="Switch clerk"
+            title="Switch clerk"
+            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 border border-[#cfd8dc] rounded-lg hover:bg-slate-50 text-[#14232b] font-semibold"
           >
             <LogOut className="w-4 h-4" />
+            <span className="hidden sm:inline">Switch clerk</span>
           </button>
         </div>
       </nav>
@@ -334,7 +604,7 @@ export default function App() {
         {syncError ? (
           <span className="text-[#b3402a] font-medium">{syncError}</span>
         ) : dbReady ? (
-          'Connected to the shared database: changes sync live across sessions signed in to your account.'
+          'Connected to the shared database: changes sync live for everyone using this page.'
         ) : (
           'Connecting to the shared database…'
         )}
@@ -380,25 +650,81 @@ export default function App() {
 
       {/* Active Route View */}
       <main className="no-print">
-        {(route === 'clerks' || route === 'products' || route === 'locations') && (
+        {((route === 'clerks' && isAdmin) ||
+          route === 'products' ||
+          route === 'locations') && (
           <MastersView
             kind={route}
+            isAdmin={isAdmin}
             clerks={clerks}
             products={products}
             locations={locations}
             counter={counter}
-            onCreateClerk={(inp) => createClerk(uid, inp)}
-            onUpdateClerk={updateClerk}
-            onDeleteClerk={deleteClerk}
-            onCreateProduct={(inp, base) => createProduct(uid, inp, base)}
-            onUpdateProduct={updateProduct}
-            onDeleteProduct={deleteProduct}
-            onCreateLocation={(inp, base) => createLocation(uid, inp, base)}
-            onUpdateLocation={updateLocation}
-            onDeleteLocation={deleteLocation}
-            onSeedSampleMasters={(options) =>
-              seedSampleMasters(
-                uid,
+            onCreateClerk={(inp) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return createClerk(inp);
+            }}
+            onUpdateClerk={async (docId, inp) => {
+              if (!isAdmin) throw new Error('Admin role required.');
+              const prevClerk = clerks.find((c) => c.docId === docId);
+              const nextId = inp.loginId.trim();
+              const isSelfRename =
+                Boolean(prevClerk) &&
+                loggedInClerkId === prevClerk!.loginId &&
+                nextId !== prevClerk!.loginId;
+              if (isSelfRename && prevClerk) {
+                pendingClerkRenameRef.current = {
+                  docId,
+                  from: prevClerk.loginId,
+                  to: nextId,
+                };
+              }
+              try {
+                await updateClerk(docId, inp);
+                if (isSelfRename) {
+                  setLoggedInClerkId(nextId);
+                  try {
+                    localStorage.setItem(CLERK_SESSION_KEY, nextId);
+                  } catch {
+                    // ignore storage errors
+                  }
+                }
+              } catch (err) {
+                if (isSelfRename) pendingClerkRenameRef.current = null;
+                throw err;
+              }
+            }}
+            onDeleteClerk={(docId) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return deleteClerk(docId);
+            }}
+            onCreateProduct={(inp, base) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return createProduct(inp, base);
+            }}
+            onUpdateProduct={(docId, inp) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return updateProduct(docId, inp);
+            }}
+            onDeleteProduct={(docId) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return deleteProduct(docId);
+            }}
+            onCreateLocation={(inp, base) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return createLocation(inp, base);
+            }}
+            onUpdateLocation={(docId, inp) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return updateLocation(docId, inp);
+            }}
+            onDeleteLocation={(docId) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return deleteLocation(docId);
+            }}
+            onSeedSampleMasters={(options) => {
+              if (!isAdmin) return Promise.reject(new Error('Admin role required.'));
+              return seedSampleMasters(
                 Math.max(
                   1,
                   ...products.map((p) => (Number.isFinite(p.productId) ? p.productId + 1 : 1))
@@ -408,30 +734,55 @@ export default function App() {
                   ...locations.map((l) => (Number.isFinite(l.locationId) ? l.locationId + 1 : 1))
                 ),
                 options
-              )
-            }
+              );
+            }}
           />
         )}
 
         {route === 'sales' && (
           <SalesCounterView
-            clerks={clerks}
             products={products}
             locations={locations}
             sales={sales}
+            refunds={refunds}
             activeLocation={activeLocation}
-            activeClerk={activeClerk}
-            onStartShift={(locObj, clerkObj) => {
+            activeClerk={loggedInClerk}
+            signedInClerk={loggedInClerk}
+            onStartShift={(locObj) => {
               setActiveLocId(locObj.locationId);
-              setActiveClerkLoginId(clerkObj.loginId);
             }}
             onChangeLocation={() => setActiveLocId(null)}
-            onCompleteSale={(inp) =>
-              completeSaleTransaction(uid, {
+            onCompleteSale={async (inp) => {
+              const completed = await completeSaleTransaction({
                 ...inp,
                 fallbackNextReceiptNo: Math.max(
                   1001,
-                  ...sales.map((s) => s.receiptNo + 1)
+                  ...sales.map((s) => (Number.isFinite(s.receiptNo) ? s.receiptNo + 1 : 1001))
+                ),
+              });
+              if (printerStatus.connected && printerSettings.autoPrintOnSale) {
+                printReceiptThermal(completed, refunds)
+                  .then(() =>
+                    showToast(
+                      `Receipt #${completed.receiptNo} printed on ${printerStatus.name}.`
+                    )
+                  )
+                  .catch((err) =>
+                    showToast(
+                      err instanceof Error
+                        ? `Sale saved, but printer failed: ${err.message}`
+                        : 'Sale saved, but thermal printing failed.'
+                    )
+                  );
+              }
+              return completed;
+            }}
+            onSubmitRefund={(inp) =>
+              submitRefundTransaction({
+                ...inp,
+                fallbackNextRefundNo: Math.max(
+                  1,
+                  ...refunds.map((r) => (Number.isFinite(r.refundNo) ? r.refundNo + 1 : 1))
                 ),
               })
             }
@@ -446,7 +797,7 @@ export default function App() {
             locations={locations}
             transfers={transfers}
             onSubmitTransfer={(inp) =>
-              submitStockTransfer(uid, {
+              submitStockTransfer({
                 ...inp,
                 fallbackNextXferNo: Math.max(
                   1,
@@ -463,9 +814,11 @@ export default function App() {
         {(route === 'sales-report' || route === 'transfer-report') && (
           <ReportsView
             kind={route}
+            readOnly={!isAdmin}
             products={products}
             locations={locations}
             sales={sales}
+            refunds={refunds}
             transfers={transfers}
             onToast={showToast}
           />
@@ -476,8 +829,39 @@ export default function App() {
       {receiptState && (
         <ReceiptModal
           sale={receiptState.sale}
+          refunds={refunds}
+          printerStatus={printerStatus}
+          onPrintThermal={() =>
+            printReceiptThermal(receiptState.sale, refunds)
+          }
+          onOpenPrinterConfig={() => setShowPrinterConfig(true)}
           isNew={receiptState.isNew}
           onClose={() => setReceiptState(null)}
+        />
+      )}
+
+      {/* Bluetooth Thermal Printer Config Modal (Admin & Cashier) */}
+      {showPrinterConfig && (
+        <PrinterConfigModal
+          status={printerStatus}
+          settings={printerSettings}
+          onUpdateSettings={handleUpdatePrinterSettings}
+          onConnectBluetooth={async () => {
+            const connected = await connectBluetoothPrinter();
+            setPrinterSettings(loadPrinterSettings());
+            showToast(`Connected to ${connected.name}.`);
+          }}
+          onConnectSerial={async (baudRate) => {
+            const connected = await connectSerialPrinter(baudRate);
+            setPrinterSettings(loadPrinterSettings());
+            showToast(`Connected to ${connected.name}.`);
+          }}
+          onDisconnect={async () => {
+            await disconnectThermalPrinter();
+            showToast('Thermal printer disconnected.');
+          }}
+          onTestPrint={() => printTestThermal()}
+          onClose={() => setShowPrinterConfig(false)}
         />
       )}
 

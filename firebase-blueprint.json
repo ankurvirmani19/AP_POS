@@ -2,7 +2,7 @@
   "entities": {
     "StoreCounter": {
       "title": "StoreCounter",
-      "description": "Sequential ID counters and workspace state per owner.",
+      "description": "Shared sequential ID counters and workspace state for the shared POS database.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -15,6 +15,7 @@
         "nextLid": { "type": "integer" },
         "nextSaleNo": { "type": "integer" },
         "nextXferNo": { "type": "integer" },
+        "nextRefundNo": { "type": "integer" },
         "seededDemo": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
@@ -32,7 +33,7 @@
     },
     "Clerk": {
       "title": "Clerk",
-      "description": "POS clerk master record with 5 or 6 digit numeric login ID.",
+      "description": "POS clerk master record with unique 5 or 6 digit numeric login ID and role (Admin or Cashier).",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -52,14 +53,20 @@
           "minLength": 1,
           "maxLength": 80
         },
+        "role": {
+          "type": "string",
+          "enum": ["Admin", "Cashier"],
+          "minLength": 5,
+          "maxLength": 7
+        },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
-      "required": ["ownerId", "loginId", "name", "createdAt", "updatedAt"]
+      "required": ["ownerId", "loginId", "name", "role", "createdAt", "updatedAt"]
     },
     "Product": {
       "title": "Product",
-      "description": "Product master record with system-generated numeric ID, unique PLU, tax-inclusive AU$ price, and tax percentage.",
+      "description": "Shared product master record with system-generated numeric ID, unique PLU, tax-inclusive AU$ price, and tax percentage.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -103,7 +110,7 @@
     },
     "Location": {
       "title": "Location",
-      "description": "Store/venue location master record with Task venue & cost center fields.",
+      "description": "Shared store/venue location master record with Task venue & cost center fields.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -145,7 +152,7 @@
     },
     "SaleTransaction": {
       "title": "SaleTransaction",
-      "description": "Completed tax-inclusive POS sale transaction with optional EMA member.",
+      "description": "Completed tax-inclusive POS sale transaction synced to the shared database.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -185,7 +192,7 @@
     },
     "StockTransfer": {
       "title": "StockTransfer",
-      "description": "Stock transfer between two distinct locations.",
+      "description": "Stock transfer between two distinct locations synced to the shared database.",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -223,32 +230,92 @@
         "createdAt",
         "updatedAt"
       ]
+    },
+    "RefundTransaction": {
+      "title": "RefundTransaction",
+      "description": "Immutable full or partial refund linked to an existing POS sale receipt.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "refundNo": { "type": "integer" },
+        "ref": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 24,
+          "pattern": "^RF-[0-9]+$"
+        },
+        "saleDocId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "receiptNo": { "type": "integer" },
+        "time": { "type": "integer" },
+        "lines": { "type": "array" },
+        "units": { "type": "integer" },
+        "total": { "type": "number" },
+        "tax": { "type": "number" },
+        "loc": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "locId": { "type": "integer" },
+        "clerk": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "reason": { "type": "string", "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "ownerId",
+        "refundNo",
+        "ref",
+        "saleDocId",
+        "receiptNo",
+        "time",
+        "lines",
+        "units",
+        "total",
+        "tax",
+        "loc",
+        "locId",
+        "clerk",
+        "reason",
+        "createdAt",
+        "updatedAt"
+      ]
     }
   },
   "firestore": {
-    "/storeCounters/{userId}": {
+    "/storeCounters/{counterId}": {
       "schema": { "$ref": "#/entities/StoreCounter" },
-      "description": "Sequential ID counters per authenticated store owner."
+      "description": "Sequential ID counters for the shared store workspace (shared-store)."
     },
     "/clerks/{clerkDocId}": {
       "schema": { "$ref": "#/entities/Clerk" },
-      "description": "Clerks master records."
+      "description": "Shared Clerks master records keyed by unique 5-6 digit loginId."
     },
     "/products/{productDocId}": {
       "schema": { "$ref": "#/entities/Product" },
-      "description": "Products master records."
+      "description": "Shared Products master records."
     },
     "/locations/{locationDocId}": {
       "schema": { "$ref": "#/entities/Location" },
-      "description": "Locations master records."
+      "description": "Shared Locations master records."
     },
     "/sales/{saleDocId}": {
       "schema": { "$ref": "#/entities/SaleTransaction" },
-      "description": "POS sale receipts."
+      "description": "Shared POS sale receipts."
+    },
+    "/refunds/{refundDocId}": {
+      "schema": { "$ref": "#/entities/RefundTransaction" },
+      "description": "Shared POS full and partial refund records linked to sale receipts."
     },
     "/transfers/{transferDocId}": {
       "schema": { "$ref": "#/entities/StockTransfer" },
-      "description": "Inter-location stock transfers."
+      "description": "Shared inter-location stock transfers."
     }
   }
 }

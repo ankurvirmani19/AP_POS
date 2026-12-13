@@ -16,15 +16,18 @@ import {
 import type {
   LocationItem,
   Product,
+  RefundTransaction,
   SaleTransaction,
   StockTransfer,
 } from '../types/pos';
 
 interface ReportsViewProps {
   kind: 'sales-report' | 'transfer-report';
+  readOnly?: boolean;
   products: Product[];
   locations: LocationItem[];
   sales: SaleTransaction[];
+  refunds?: RefundTransaction[];
   transfers: StockTransfer[];
   onToast: (message: string) => void;
 }
@@ -33,9 +36,11 @@ const PAGE_SIZE = 50;
 
 export function ReportsView({
   kind,
+  readOnly = false,
   products,
   locations,
   sales,
+  refunds = [],
   transfers,
   onToast,
 }: ReportsViewProps) {
@@ -84,7 +89,9 @@ export function ReportsView({
   const salesRows: SalesReportRow[] = useMemo(() => {
     if (!isSales) return [];
     const rows: SalesReportRow[] = [];
+    const memberBySaleId = new Map<string, string>();
     sales.forEach((t) => {
+      memberBySaleId.set(t.docId, t.member || '');
       const ls = t.lines.map((l) => ({
         l,
         totalC: cents(l.qty * l.price),
@@ -95,7 +102,7 @@ export function ReportsView({
         const p = products.find((pr) => pr.productId === x.l.productId);
         rows.push({
           time: t.time,
-          ref: t.receiptNo,
+          ref: `#${t.receiptNo}`,
           locId: t.locId,
           locName: locNameById(t.locId, t.loc),
           member: t.member || '',
@@ -111,6 +118,34 @@ export function ReportsView({
       });
     });
 
+    refunds.forEach((r) => {
+      const ls = r.lines.map((l) => ({
+        l,
+        totalC: cents(l.qty * l.price),
+        rate: l.taxRate != null ? Math.round(l.taxRate * 10000) / 100 : 10,
+      }));
+      const tx = allocTax(ls, cents(r.tax));
+      const member = memberBySaleId.get(r.saleDocId) || '';
+      ls.forEach((x, i) => {
+        const p = products.find((pr) => pr.productId === x.l.productId);
+        rows.push({
+          time: r.time,
+          ref: `${r.ref} (#${r.receiptNo})`,
+          locId: r.locId,
+          locName: locNameById(r.locId, r.loc),
+          member,
+          pid: x.l.productId,
+          pname: `${p ? p.name : x.l.name} [Refund]`,
+          plu: p ? p.plu : x.l.plu || '',
+          qty: -x.l.qty,
+          priceC: cents(x.l.price),
+          totalC: -x.totalC,
+          rate: x.rate,
+          taxC: -tx[i],
+        });
+      });
+    });
+
     return rows
       .filter(
         (r) =>
@@ -118,8 +153,10 @@ export function ReportsView({
           (!filterPid || String(r.pid) === filterPid) &&
           (!filterLocId || String(r.locId) === filterLocId)
       )
-      .sort((a, b) => b.time - a.time || b.ref - a.ref);
-  }, [isSales, sales, products, locations, fromDate, toDate, filterPid, filterLocId]);
+      .sort(
+        (a, b) => b.time - a.time || String(b.ref).localeCompare(String(a.ref))
+      );
+  }, [isSales, sales, refunds, products, locations, fromDate, toDate, filterPid, filterLocId]);
 
   const transferRows: TransferReportRow[] = useMemo(() => {
     if (isSales) return [];
@@ -246,9 +283,16 @@ export function ReportsView({
   return (
     <div className="max-w-[1100px] mx-auto px-5 py-4 space-y-4">
       <section className="bg-white border border-[#cfd8dc] rounded-[10px] overflow-hidden">
-        <h2 className="px-4 py-3.5 text-[18px] font-bold border-b border-[#cfd8dc]">
-          {isSales ? 'Sales report' : 'Stock transfer report'}
-        </h2>
+        <div className="px-4 py-3.5 border-b border-[#cfd8dc] flex items-center justify-between gap-3">
+          <h2 className="text-[18px] font-bold">
+            {isSales ? 'Sales report' : 'Stock transfer report'}
+          </h2>
+          {readOnly && (
+            <span className="text-[14px] font-semibold text-[#5d6e77]">
+              Read-only access
+            </span>
+          )}
+        </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 px-4 pt-3.5">
           <label className="block text-[14px] text-[#5d6e77]">
@@ -432,7 +476,9 @@ export function ReportsView({
                             <td className="py-2.5 px-4 whitespace-nowrap text-[14px]">
                               {formatAuShortDateTime(r.time)}
                             </td>
-                            <td className="py-2.5 px-4 font-mono">#{r.ref}</td>
+                            <td className="py-2.5 px-4 font-mono">
+                              {typeof r.ref === 'number' ? `#${r.ref}` : r.ref}
+                            </td>
                             <td className="py-2.5 px-4">{r.locName}</td>
                             <td className="py-2.5 px-4">{r.member}</td>
                             <td className="py-2.5 px-4 font-medium">{r.pname}</td>

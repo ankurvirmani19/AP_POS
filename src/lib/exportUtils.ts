@@ -1,9 +1,8 @@
-import { jsPDF } from 'jspdf';
-import ExcelJS from 'exceljs';
+import type { jsPDF as JsPdfType } from 'jspdf';
 import { ABN, COMPANY, type SaleTransaction } from '../types/pos';
 import { formatAuDateTime, localDateInput, money, taxLabel } from './format';
 
-function drawThermalReceipt(doc: jsPDF, t: SaleTransaction): number {
+function drawThermalReceipt(doc: JsPdfType, t: SaleTransaction): number {
   const L = 5;
   const R = 75;
   const C = 40;
@@ -83,7 +82,8 @@ function drawThermalReceipt(doc: jsPDF, t: SaleTransaction): number {
   return y;
 }
 
-export function downloadReceiptPdf(t: SaleTransaction): void {
+export async function downloadReceiptPdf(t: SaleTransaction): Promise<void> {
+  const { jsPDF } = await import('jspdf');
   const probe = new jsPDF({ unit: 'mm', format: [80, 500] });
   const height = drawThermalReceipt(probe, t) + 4;
   const doc = new jsPDF({ unit: 'mm', format: [80, height] });
@@ -93,7 +93,7 @@ export function downloadReceiptPdf(t: SaleTransaction): void {
 
 export interface SalesReportRow {
   time: number;
-  ref: number;
+  ref: string | number;
   locId: number;
   locName: string;
   member: string;
@@ -135,6 +135,8 @@ export async function exportSalesReportExcel(
   rows: SalesReportRow[],
   filters: { from: string; to: string; productName: string; locationName: string; filterLocId: string }
 ): Promise<void> {
+  const ExcelJSMod = await import('exceljs');
+  const ExcelJS = ExcelJSMod.default ?? ExcelJSMod;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Sales');
   const C2 = '"AU$"#,##0.00';
@@ -167,7 +169,7 @@ export async function exportSalesReportExcel(
   const addRow = (r: SalesReportRow) =>
     ws.addRow([
       lt(r.time),
-      `#${r.ref}`,
+      typeof r.ref === 'number' ? `#${r.ref}` : r.ref,
       r.locName,
       r.member || '',
       r.pname,
@@ -262,6 +264,8 @@ export async function exportTransferReportExcel(
     toLocName: string;
   }
 ): Promise<void> {
+  const ExcelJSMod = await import('exceljs');
+  const ExcelJS = ExcelJSMod.default ?? ExcelJSMod;
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Stock transfers');
   const DT = 'yyyy-mm-dd hh:mm';

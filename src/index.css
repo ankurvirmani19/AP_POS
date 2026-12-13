@@ -1,9 +1,9 @@
 @import "tailwindcss";
 
 @theme {
-  --font-display: "Barlow Semi Condensed", system-ui, sans-serif;
-  --font-sans: "Barlow Semi Condensed", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, "Courier New", monospace;
+  --font-display: "Aptos", "Aptos Body", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-sans: "Aptos", "Aptos Body", "Inter", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "Aptos", "Aptos Body", "Inter", "Segoe UI", system-ui, sans-serif;
 }
 
 @layer base {

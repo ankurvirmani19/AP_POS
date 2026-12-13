@@ -1,55 +1,14 @@
-import React, { createContext, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
-import { auth, googleProvider } from '../lib/firebase';
+import React, { createContext, useContext } from 'react';
 
 interface FirebaseContextValue {
-  user: User | null;
-  authReady: boolean;
-  authError: string | null;
-  signInWithGoogle: () => Promise<void>;
-  signOutUser: () => Promise<void>;
+  ready: boolean;
 }
 
 const FirebaseContext = createContext<FirebaseContextValue | undefined>(undefined);
 
 export function FirebaseProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<User | null>(null);
-  const [authReady, setAuthReady] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (firebaseUser) => {
-      setUser(firebaseUser);
-      setAuthReady(true);
-    });
-    return unsubscribe;
-  }, []);
-
-  const signInWithGoogle = async () => {
-    setAuthError(null);
-    try {
-      await signInWithPopup(auth, googleProvider);
-    } catch (error) {
-      const message =
-        error instanceof Error ? error.message : 'Unable to complete Google sign-in.';
-      setAuthError(message);
-    }
-  };
-
-  const signOutUser = async () => {
-    setAuthError(null);
-    try {
-      await signOut(auth);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : 'Unable to sign out.';
-      setAuthError(message);
-    }
-  };
-
   return (
-    <FirebaseContext.Provider
-      value={{ user, authReady, authError, signInWithGoogle, signOutUser }}
-    >
+    <FirebaseContext.Provider value={{ ready: true }}>
       {children}
     </FirebaseContext.Provider>
   );

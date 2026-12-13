@@ -24,6 +24,7 @@ export const VALIDATION_LIMITS = {
   MAX_COST_CENTER: 40,
   MAX_SERVICE_TYPE: 60,
   MAX_MEMBER: 60,
+  MAX_REFUND_REASON: 120,
   MAX_LINE_ITEMS: 50,
   MAX_PRICE: 1000000,
 } as const;
@@ -34,14 +35,18 @@ export interface StoreCounter {
   nextLid: number;
   nextSaleNo: number;
   nextXferNo: number;
+  nextRefundNo?: number;
   seededDemo: boolean;
 }
+
+export type ClerkRole = 'Admin' | 'Cashier';
 
 export interface Clerk {
   docId: string;
   ownerId: string;
   loginId: string;
   name: string;
+  role: ClerkRole;
 }
 
 export interface Product {
@@ -90,6 +95,24 @@ export interface SaleTransaction {
   locId: number;
   clerk: string;
   member: string;
+}
+
+export interface RefundTransaction {
+  docId: string;
+  ownerId: string;
+  refundNo: number;
+  ref: string;
+  saleDocId: string;
+  receiptNo: number;
+  time: number;
+  lines: SaleLine[];
+  units: number;
+  total: number;
+  tax: number;
+  loc: string;
+  locId: number;
+  clerk: string;
+  reason: string;
 }
 
 export interface TransferLine {

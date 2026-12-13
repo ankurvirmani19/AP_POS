@@ -3,6 +3,7 @@ import { money } from '../lib/format';
 import {
   VALIDATION_LIMITS,
   type Clerk,
+  type ClerkRole,
   type LocationItem,
   type Product,
   type StoreCounter,
@@ -17,12 +18,20 @@ type MasterKind = 'clerks' | 'products' | 'locations';
 
 interface MastersViewProps {
   kind: MasterKind;
+  isAdmin: boolean;
   clerks: Clerk[];
   products: Product[];
   locations: LocationItem[];
   counter: StoreCounter | null;
-  onCreateClerk: (input: { loginId: string; name: string }) => Promise<void>;
-  onUpdateClerk: (docId: string, input: { loginId: string; name: string }) => Promise<void>;
+  onCreateClerk: (input: {
+    loginId: string;
+    name: string;
+    role: ClerkRole;
+  }) => Promise<void>;
+  onUpdateClerk: (
+    docId: string,
+    input: { loginId: string; name: string; role: ClerkRole }
+  ) => Promise<void>;
   onDeleteClerk: (docId: string) => Promise<void>;
   onCreateProduct: (input: ProductFormPayload, fallbackBaseId: number) => Promise<void>;
   onUpdateProduct: (docId: string, input: ProductFormPayload) => Promise<void>;
@@ -39,6 +48,7 @@ interface MastersViewProps {
 
 export function MastersView({
   kind,
+  isAdmin,
   clerks,
   products,
   locations,
@@ -63,6 +73,7 @@ export function MastersView({
   // Clerk fields
   const [clerkLoginId, setClerkLoginId] = useState('');
   const [clerkName, setClerkName] = useState('');
+  const [clerkRole, setClerkRole] = useState<ClerkRole>('Cashier');
 
   // Product fields
   const [prodPlu, setProdPlu] = useState('');
@@ -86,6 +97,7 @@ export function MastersView({
     setError(null);
     setClerkLoginId('');
     setClerkName('');
+    setClerkRole('Cashier');
     setProdPlu('');
     setProdName('');
     setProdDesc('');
@@ -124,12 +136,33 @@ export function MastersView({
       ? locations.find((l) => l.docId === editingDocId) ?? null
       : null;
 
+  const trimmedClerkLoginId = clerkLoginId.trim();
+  const conflictingClerk =
+    kind === 'clerks' && trimmedClerkLoginId.length >= 5
+      ? clerks.find(
+          (c) => c.loginId === trimmedClerkLoginId && c.docId !== editingDocId
+        ) ?? null
+      : null;
+
+  const duplicateClerkLoginIds = new Set<string>();
+  if (kind === 'clerks') {
+    const seen = new Set<string>();
+    for (const c of clerks) {
+      if (seen.has(c.loginId)) {
+        duplicateClerkLoginIds.add(c.loginId);
+      } else {
+        seen.add(c.loginId);
+      }
+    }
+  }
+
   const startEditClerk = (c: Clerk) => {
     setEditingDocId(c.docId);
     setPendingDeleteDocId(null);
     setError(null);
     setClerkLoginId(c.loginId);
     setClerkName(c.name);
+    setClerkRole(c.role);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
@@ -162,6 +195,10 @@ export function MastersView({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (!isAdmin) {
+      setError('Only Admin clerks can modify master records.');
+      return;
+    }
 
     if (kind === 'clerks') {
       const id = clerkLoginId.trim();
@@ -175,16 +212,16 @@ export function MastersView({
         return;
       }
       if (clerks.some((c) => c.loginId === id && c.docId !== editingDocId)) {
-        setError('That login ID is already used.');
+        setError(`Login ID ${id} is already assigned to another clerk.`);
         return;
       }
 
       setSaving(true);
       try {
         if (editingDocId) {
-          await onUpdateClerk(editingDocId, { loginId: id, name });
+          await onUpdateClerk(editingDocId, { loginId: id, name, role: clerkRole });
         } else {
-          await onCreateClerk({ loginId: id, name });
+          await onCreateClerk({ loginId: id, name, role: clerkRole });
         }
         resetForm();
       } catch (err) {
@@ -302,6 +339,7 @@ export function MastersView({
   };
 
   const handleDeleteClick = async (docId: string) => {
+    if (!isAdmin) return;
     if (pendingDeleteDocId !== docId) {
       setPendingDeleteDocId(docId);
       return;
@@ -321,6 +359,7 @@ export function MastersView({
   };
 
   const handleSeed = async () => {
+    if (!isAdmin) return;
     setSeeding(true);
     setError(null);
     try {
@@ -341,12 +380,14 @@ export function MastersView({
   const pluralLabel =
     kind === 'clerks' ? 'Clerks' : kind === 'products' ? 'Products' : 'Locations';
   const showSeedAction =
-    (kind === 'clerks' && clerks.length === 0) ||
-    (kind === 'products' && products.length === 0) ||
-    (kind === 'locations' && locations.length === 0);
+    isAdmin &&
+    ((kind === 'clerks' && clerks.length === 0) ||
+      (kind === 'products' && products.length === 0) ||
+      (kind === 'locations' && locations.length === 0));
 
   return (
     <div className="max-w-[1000px] mx-auto px-5 py-4 space-y-4">
+      {isAdmin && (
       <form
         onSubmit={handleSave}
         className="bg-white border border-[#cfd8dc] rounded-[10px] overflow-hidden"
@@ -371,13 +412,18 @@ export function MastersView({
           {kind === 'clerks' && (
             <>
               <label className="block text-[14px] text-[#5d6e77]">
-                Login ID (5 or 6 digits)
+                Login ID (5 or 6 digits, unique)
                 <input
                   type="text"
+                  inputMode="numeric"
+                  autoComplete="off"
                   value={clerkLoginId}
-                  onChange={(e) => setClerkLoginId(e.target.value)}
+                  onChange={(e) => {
+                    setClerkLoginId(e.target.value.replace(/\D/g, '').slice(0, 6));
+                    setError(null);
+                  }}
                   maxLength={6}
-                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] focus:outline-2 focus:outline-[#0e7c66]"
+                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] font-mono focus:outline-2 focus:outline-[#0e7c66]"
                 />
               </label>
               <label className="block text-[14px] text-[#5d6e77]">
@@ -389,6 +435,19 @@ export function MastersView({
                   maxLength={VALIDATION_LIMITS.MAX_CLERK_NAME}
                   className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] focus:outline-2 focus:outline-[#0e7c66]"
                 />
+              </label>
+              <label className="block text-[14px] text-[#5d6e77]">
+                Role
+                <select
+                  value={clerkRole}
+                  onChange={(e) =>
+                    setClerkRole(e.target.value === 'Admin' ? 'Admin' : 'Cashier')
+                  }
+                  className="w-full mt-1 p-3 border border-[#cfd8dc] rounded-lg bg-white text-[#14232b] text-[17px] focus:outline-2 focus:outline-[#0e7c66]"
+                >
+                  <option value="Admin">Admin</option>
+                  <option value="Cashier">Cashier</option>
+                </select>
               </label>
             </>
           )}
@@ -548,6 +607,11 @@ export function MastersView({
           )}
         </div>
 
+        {conflictingClerk && !error && (
+          <div className="text-[#b3402a] px-4 pt-2.5 text-[15px]">
+            Login ID {conflictingClerk.loginId} is already assigned to {conflictingClerk.name}.
+          </div>
+        )}
         {error && <div className="text-[#b3402a] px-4 pt-2.5 text-[15px]">{error}</div>}
 
         <div className="flex items-center justify-end gap-2 px-4 py-3.5 border-t border-[#cfd8dc] mt-3.5">
@@ -562,7 +626,7 @@ export function MastersView({
           )}
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || Boolean(conflictingClerk)}
             className="border border-[#0e7c66] bg-[#0e7c66] text-white rounded-lg px-5 py-2.5 font-bold text-[17px] hover:bg-[#0b6654] disabled:opacity-50"
           >
             {saving
@@ -573,17 +637,25 @@ export function MastersView({
           </button>
         </div>
       </form>
+      )}
 
       <section className="bg-white border border-[#cfd8dc] rounded-[10px] overflow-hidden">
-        <h2 className="px-4 py-3.5 text-[18px] font-bold border-b border-[#cfd8dc]">
-          {pluralLabel} (
-          {kind === 'clerks'
-            ? clerks.length
-            : kind === 'products'
-              ? products.length
-              : locations.length}
-          )
-        </h2>
+        <div className="px-4 py-3.5 border-b border-[#cfd8dc] flex items-center justify-between gap-3">
+          <h2 className="text-[18px] font-bold">
+            {pluralLabel} (
+            {kind === 'clerks'
+              ? clerks.length
+              : kind === 'products'
+                ? products.length
+                : locations.length}
+            )
+          </h2>
+          {!isAdmin && (
+            <span className="text-[14px] font-semibold text-[#5d6e77]">
+              Read-only access
+            </span>
+          )}
+        </div>
 
         {kind === 'clerks' &&
           (clerks.length === 0 ? (
@@ -592,37 +664,62 @@ export function MastersView({
             </p>
           ) : (
             <div className="overflow-x-auto">
+              {duplicateClerkLoginIds.size > 0 && (
+                <div className="px-4 py-2.5 bg-red-50 border-b border-[#cfd8dc] text-[#b3402a] text-[14px]">
+                  Duplicate clerk login IDs exist from earlier records. Edit or delete duplicates so every clerk has a unique ID.
+                </div>
+              )}
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="text-[14px] font-semibold text-[#5d6e77]">
                     <th className="py-2.5 px-4">Login ID</th>
                     <th className="py-2.5 px-4">Clerk name</th>
-                    <th className="py-2.5 px-4" />
+                    <th className="py-2.5 px-4">Role</th>
+                    {isAdmin && <th className="py-2.5 px-4" />}
                   </tr>
                 </thead>
                 <tbody>
-                  {clerks.map((c) => (
-                    <tr key={c.docId} className="border-t border-[#cfd8dc]">
-                      <td className="py-2.5 px-4 font-mono tabular-nums">{c.loginId}</td>
-                      <td className="py-2.5 px-4 font-medium">{c.name}</td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEditClerk(c)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
+                  {clerks.map((c) => {
+                    const isDup = duplicateClerkLoginIds.has(c.loginId);
+                    return (
+                      <tr key={c.docId} className="border-t border-[#cfd8dc]">
+                        <td className="py-2.5 px-4 font-mono tabular-nums">
+                          {c.loginId}
+                          {isDup && (
+                            <span className="ml-2 text-[12px] font-sans font-semibold text-[#b3402a]">
+                              Duplicate ID
+                            </span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-4 font-medium">{c.name}</td>
+                        <td
+                          className={`py-2.5 px-4 font-semibold ${
+                            c.role === 'Admin' ? 'text-[#0b5d41]' : 'text-[#5d6e77]'
+                          }`}
                         >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(c.docId)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
-                        >
-                          {pendingDeleteDocId === c.docId ? 'Confirm delete?' : 'Delete'}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                          {c.role}
+                        </td>
+                        {isAdmin && (
+                          <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                            <button
+                              type="button"
+                              onClick={() => startEditClerk(c)}
+                              className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
+                            >
+                              Edit
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteClick(c.docId)}
+                              className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
+                            >
+                              {pendingDeleteDocId === c.docId ? 'Confirm delete?' : 'Delete'}
+                            </button>
+                          </td>
+                        )}
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -631,7 +728,9 @@ export function MastersView({
         {kind === 'products' &&
           (products.length === 0 ? (
             <p className="text-[#5d6e77] py-7 text-center">
-              No records yet. Add the first one above.
+              {isAdmin
+                ? 'No records yet. Add the first one above.'
+                : 'No products in the catalog yet.'}
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -645,7 +744,7 @@ export function MastersView({
                     <th className="py-2.5 px-4 text-right">Cost price</th>
                     <th className="py-2.5 px-4 text-right">Selling price</th>
                     <th className="py-2.5 px-4 text-right">Tax %</th>
-                    <th className="py-2.5 px-4" />
+                    {isAdmin && <th className="py-2.5 px-4" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -662,22 +761,24 @@ export function MastersView({
                         {money(p.price)}
                       </td>
                       <td className="py-2.5 px-4 text-right font-mono tabular-nums">{p.tax}%</td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEditProduct(p)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(p.docId)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
-                        >
-                          {pendingDeleteDocId === p.docId ? 'Confirm delete?' : 'Delete'}
-                        </button>
-                      </td>
+                      {isAdmin && (
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEditProduct(p)}
+                            className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(p.docId)}
+                            className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
+                          >
+                            {pendingDeleteDocId === p.docId ? 'Confirm delete?' : 'Delete'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
@@ -688,7 +789,9 @@ export function MastersView({
         {kind === 'locations' &&
           (locations.length === 0 ? (
             <p className="text-[#5d6e77] py-7 text-center">
-              No records yet. Add the first one above.
+              {isAdmin
+                ? 'No records yet. Add the first one above.'
+                : 'No locations configured yet.'}
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -702,7 +805,7 @@ export function MastersView({
                     <th className="py-2.5 px-4">Task Venue ID</th>
                     <th className="py-2.5 px-4">Cost Center</th>
                     <th className="py-2.5 px-4">Service Type</th>
-                    <th className="py-2.5 px-4" />
+                    {isAdmin && <th className="py-2.5 px-4" />}
                   </tr>
                 </thead>
                 <tbody>
@@ -715,22 +818,24 @@ export function MastersView({
                       <td className="py-2.5 px-4 font-mono">{l.venueId}</td>
                       <td className="py-2.5 px-4">{l.costCenter}</td>
                       <td className="py-2.5 px-4">{l.serviceType}</td>
-                      <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onClick={() => startEditLocation(l)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDeleteClick(l.docId)}
-                          className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
-                        >
-                          {pendingDeleteDocId === l.docId ? 'Confirm delete?' : 'Delete'}
-                        </button>
-                      </td>
+                      {isAdmin && (
+                        <td className="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onClick={() => startEditLocation(l)}
+                            className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold hover:bg-slate-50"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteClick(l.docId)}
+                            className="border border-[#cfd8dc] bg-white rounded-lg px-3.5 py-2 text-[15px] font-bold text-[#b3402a] hover:bg-red-50"
+                          >
+                            {pendingDeleteDocId === l.docId ? 'Confirm delete?' : 'Delete'}
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
